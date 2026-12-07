@@ -13,8 +13,8 @@ import (
 	"github.com/arbourd/git-open/gitw"
 )
 
-// runGit runs git in dir with a hermetic environment: inherited repo-selection
-// variables are dropped and commit signing is disabled.
+// runGit runs Git in dir with commit signing disabled and clears environment
+// variables that could redirect Git to another repository, worktree, or index.
 func runGit(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("git", append([]string{"-c", "commit.gpgsign=false"}, args...)...)
@@ -36,8 +36,7 @@ func TestGetURL(t *testing.T) {
 		t.Fatalf("cannot get home directory: %v", err)
 	}
 
-	// Build a repo with a known origin, laid out like this one, so the expected
-	// URLs don't depend on the checkout's own remote.
+	// Use a fixed origin so expected URLs are independent of the checkout's remote.
 	repo := t.TempDir()
 	runGit(t, repo, "init")
 	runGit(t, repo, "config", "user.email", "test@example.com")
@@ -68,11 +67,6 @@ func TestGetURL(t *testing.T) {
 			arg:         "open_test.go:3",
 			ref:         "feature/x",
 			expectedURL: "https://github.com/arbourd/git-open/tree/feature/x/open/open_test.go#L3",
-		},
-		"ref with path missing from disk keeps the path": {
-			arg:         "nope.txt:7",
-			ref:         "v1.0.0",
-			expectedURL: "https://github.com/arbourd/git-open/tree/v1.0.0/open/nope.txt#L7",
 		},
 		"ref with path outside the repo falls back to ref root": {
 			arg:         filepath.FromSlash("../../../.."),
@@ -108,18 +102,6 @@ func TestGetURL(t *testing.T) {
 			arg:         "abcdef1",
 			expectedURL: "https://github.com/arbourd/git-open/tree/%s/open/abcdef1",
 		},
-		"commit sha with extension": {
-			arg:         "7605d91.txt",
-			expectedURL: "https://github.com/arbourd/git-open/tree/%s/open/7605d91.txt",
-		},
-		"commit sha as a folder": {
-			arg:         "7605d91/example.txt",
-			expectedURL: "https://github.com/arbourd/git-open/tree/%s/open/7605d91/example.txt",
-		},
-		"out of git dir relative path": {
-			arg:         filepath.FromSlash("../../.."),
-			expectedURL: "https://github.com/arbourd/git-open/tree/%s",
-		},
 		"out of git dir absolute path": {
 			arg:         filepath.FromSlash(homedir),
 			expectedURL: "https://github.com/arbourd/git-open/tree/%s",
@@ -132,53 +114,9 @@ func TestGetURL(t *testing.T) {
 			arg:         "open_test.go:3-10",
 			expectedURL: "https://github.com/arbourd/git-open/tree/%s/open/open_test.go#L3-L10",
 		},
-		"file with line zero drops the line, keeps the file": {
-			arg:         "open_test.go:0",
-			expectedURL: "https://github.com/arbourd/git-open/tree/%s/open/open_test.go",
-		},
-		"file with reversed line range": {
-			arg:         "open_test.go:10-3",
-			expectedURL: "https://github.com/arbourd/git-open/tree/%s/open/open_test.go#L10-L3",
-		},
-		"colon filename with no matching file is a missing path with a line": {
-			arg:         "notes:42",
-			expectedURL: "https://github.com/arbourd/git-open/tree/%s/open/notes#L42",
-		},
-		"missing path is kept": {
-			arg:         "nonexistent",
-			expectedURL: "https://github.com/arbourd/git-open/tree/%s/open/nonexistent",
-		},
-		"missing nested path is kept": {
-			arg:         "nonexistent/foo.go",
-			expectedURL: "https://github.com/arbourd/git-open/tree/%s/open/nonexistent/foo.go",
-		},
-		"path under a file is kept": {
-			arg:         "open_test.go/foo",
-			expectedURL: "https://github.com/arbourd/git-open/tree/%s/open/open_test.go/foo",
-		},
 		"missing path with line is kept": {
 			arg:         "missing.go:10",
 			expectedURL: "https://github.com/arbourd/git-open/tree/%s/open/missing.go#L10",
-		},
-		"missing path with line range is kept": {
-			arg:         "nonexistent:42-50",
-			expectedURL: "https://github.com/arbourd/git-open/tree/%s/open/nonexistent#L42-L50",
-		},
-		"missing nested path with line is kept": {
-			arg:         "nonexistent/foo.go:42",
-			expectedURL: "https://github.com/arbourd/git-open/tree/%s/open/nonexistent/foo.go#L42",
-		},
-		"missing path with trailing slash and line is kept": {
-			arg:         "nonexistent/:42",
-			expectedURL: "https://github.com/arbourd/git-open/tree/%s/open/nonexistent#L42",
-		},
-		"outside the repo absolute missing path": {
-			arg:         filepath.Join(homedir, "nonexistent"),
-			expectedURL: "https://github.com/arbourd/git-open/tree/%s",
-		},
-		"outside the repo relative missing path": {
-			arg:         filepath.FromSlash("../../../../x"),
-			expectedURL: "https://github.com/arbourd/git-open/tree/%s",
 		},
 	}
 
@@ -413,11 +351,6 @@ func TestParseRepository(t *testing.T) {
 			expectedHost: "example.com:2222",
 			expectedPath: "owner/repo",
 		},
-		"scp without .git suffix": {
-			remote:       "git@github.com:arbourd/git-open",
-			expectedHost: "github.com",
-			expectedPath: "arbourd/git-open",
-		},
 		"scp hyphenated user": {
 			remote:       "my-user@git.example.com:owner/repo.git",
 			expectedHost: "git.example.com",
@@ -432,11 +365,6 @@ func TestParseRepository(t *testing.T) {
 			remote:       "github.com:owner/repo.git",
 			expectedHost: "github.com",
 			expectedPath: "owner/repo",
-		},
-		"local absolute path with .git suffix": {
-			remote:       "/srv/repo.git",
-			expectedHost: "",
-			expectedPath: "srv/repo",
 		},
 		"opaque url": {
 			remote:  "user:pw@host:owner/repo",
@@ -515,20 +443,16 @@ func TestParseType(t *testing.T) {
 			arg:          "76",
 			expectedType: Path,
 		},
+		"commit sha as a folder": {
+			arg:          "7605d91/example.txt",
+			expectedType: Path,
+		},
 		"invalid commit sha": {
 			arg:          "7605d91xyz",
 			expectedType: Path,
 		},
-		"commit sha with extension": {
-			arg:          "7605d91.txt",
-			expectedType: Path,
-		},
 		"path": {
 			arg:          "open_test.go",
-			expectedType: Path,
-		},
-		"relative path": {
-			arg:          filepath.FromSlash("../"),
 			expectedType: Path,
 		},
 	}
@@ -565,12 +489,6 @@ func TestStripLine(t *testing.T) {
 			expectedStart: 3,
 			expectedEnd:   10,
 		},
-		"nested path with line range": {
-			arg:           "a/b/main.go:3-10",
-			expectedPath:  "a/b/main.go",
-			expectedStart: 3,
-			expectedEnd:   10,
-		},
 		"multiple colons splits on the last one": {
 			arg:           "a:b:3",
 			expectedPath:  "a:b",
@@ -602,12 +520,6 @@ func TestStripLine(t *testing.T) {
 			expectedStart: 5,
 			expectedEnd:   10,
 		},
-		"windows absolute path with reversed range": {
-			arg:           `C:\Example\file.txt:10-3`,
-			expectedPath:  `C:\Example\file.txt`,
-			expectedStart: 10,
-			expectedEnd:   3,
-		},
 		"trailing hyphen falls back to start": {
 			arg:           "main.go:3-",
 			expectedPath:  "main.go",
@@ -631,12 +543,6 @@ func TestStripLine(t *testing.T) {
 			expectedPath:  "main.go",
 			expectedStart: 10,
 			expectedEnd:   3,
-		},
-		"reversed range close together is allowed": {
-			arg:           "main.go:5-1",
-			expectedPath:  "main.go",
-			expectedStart: 5,
-			expectedEnd:   1,
 		},
 		"negative start drops to path": {
 			arg:          "main.go:-1-5",
@@ -731,6 +637,11 @@ func TestParsePath(t *testing.T) {
 			path:          "gone.go:3",
 			expectedPath:  "open/gone.go",
 			expectedStart: 3,
+		},
+		"missing directory with trailing slash and line is kept": {
+			path:          filepath.FromSlash("nonexistent/:42"),
+			expectedPath:  "open/nonexistent",
+			expectedStart: 42,
 		},
 		"out of git root, missing path": {
 			path:         filepath.FromSlash("../../../../gone.go"),

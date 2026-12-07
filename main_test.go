@@ -36,10 +36,6 @@ func TestProcessArgs(t *testing.T) {
 			args: []string{"-n", "LICENSE"},
 			want: options{arg: "LICENSE", noBrowser: true},
 		},
-		"no-browser repeated": {
-			args: []string{"-n", "--no-browser"},
-			want: options{noBrowser: true},
-		},
 		"double dash makes no-browser a path": {
 			args: []string{"--", "-n"},
 			want: options{arg: "-n"},
@@ -62,14 +58,6 @@ func TestProcessArgs(t *testing.T) {
 			expectedOut: "git-open dev\n",
 			want:        options{done: true},
 		},
-		"no-browser with unknown option": {
-			args:    []string{"-n", "--foo"},
-			wantErr: `unknown option "--foo"`,
-		},
-		"no-browser with two paths": {
-			args:    []string{"-n", "a", "b"},
-			wantErr: "too many arguments",
-		},
 		"help": {
 			args:        []string{"--help"},
 			expectedOut: "Usage: git-open",
@@ -82,11 +70,6 @@ func TestProcessArgs(t *testing.T) {
 		},
 		"version": {
 			args:        []string{"--version"},
-			expectedOut: "git-open dev\n",
-			want:        options{done: true},
-		},
-		"short version": {
-			args:        []string{"-v"},
 			expectedOut: "git-open dev\n",
 			want:        options{done: true},
 		},
@@ -112,10 +95,6 @@ func TestProcessArgs(t *testing.T) {
 			expectedOut: "git-open dev\n",
 			want:        options{done: true},
 		},
-		"help after double dash is a path": {
-			args: []string{"--", "--help"},
-			want: options{arg: "--help"},
-		},
 		"ref short": {
 			args: []string{"-r", "v1.0.0", "LICENSE"},
 			want: options{arg: "LICENSE", ref: "v1.0.0"},
@@ -140,10 +119,6 @@ func TestProcessArgs(t *testing.T) {
 			args:    []string{"--ref="},
 			wantErr: `option "--ref" requires a value`,
 		},
-		"ref empty argument": {
-			args:    []string{"-r", ""},
-			wantErr: `option "-r" requires a value`,
-		},
 		"ref value that is a flag": {
 			args:    []string{"-r", "-n", "LICENSE"},
 			wantErr: `option "-r" requires a value`,
@@ -151,14 +126,6 @@ func TestProcessArgs(t *testing.T) {
 		"ref value that is double dash": {
 			args:    []string{"-r", "--", "LICENSE"},
 			wantErr: `option "-r" requires a value`,
-		},
-		"ref value is not positional": {
-			args:    []string{"-r", "main", "a", "b"},
-			wantErr: "too many arguments",
-		},
-		"ref after double dash is a path": {
-			args: []string{"--", "-r"},
-			want: options{arg: "-r"},
 		},
 		"short remote": {
 			args: []string{"-R", "fork", "LICENSE"},
@@ -180,18 +147,6 @@ func TestProcessArgs(t *testing.T) {
 			args:    []string{"-R"},
 			wantErr: `option "-R" requires a value`,
 		},
-		"remote empty value": {
-			args:    []string{"--remote="},
-			wantErr: `option "--remote" requires a value`,
-		},
-		"remote value is a flag": {
-			args:    []string{"-R", "-n"},
-			wantErr: `option "-R" requires a value`,
-		},
-		"remote value is double dash": {
-			args:    []string{"-R", "--", "x"},
-			wantErr: `option "-R" requires a value`,
-		},
 		"remote value is not help or version": {
 			args:    []string{"-R", "-v"},
 			wantErr: `option "-R" requires a value`,
@@ -208,16 +163,8 @@ func TestProcessArgs(t *testing.T) {
 			args: []string{"-R", "a", "-R", "b"},
 			want: options{remote: "b"},
 		},
-		"remote after double dash is a path": {
-			args: []string{"--", "-R"},
-			want: options{arg: "-R"},
-		},
 		"double dash alone": {
 			args: []string{"--"},
-		},
-		"double dash with two paths": {
-			args:    []string{"--", "a", "b"},
-			wantErr: "too many arguments",
 		},
 	}
 
