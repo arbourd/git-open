@@ -16,21 +16,21 @@ import (
 	"github.com/arbourd/git-open/gitw"
 )
 
-// Type represents the type of Git URL to open
+// Type identifies what a Git URL points to.
 type Type int
 
 const (
-	// Commit is a specific commit in the repository
+	// Commit points to a specific commit.
 	Commit Type = iota
 
-	// Path is a file, folder or path in the repository
+	// Path points to a file or directory at a ref.
 	Path
 
-	// Root is the root of the repository
+	// Root points to the repository's landing page.
 	Root
 )
 
-// InBrowser opens a URL in the default browser
+// InBrowser starts the platform's default URL opener.
 func InBrowser(url string) error {
 	var cmd *exec.Cmd
 
@@ -46,13 +46,13 @@ func InBrowser(url string) error {
 	return cmd.Start()
 }
 
-// GetURL returns the URL to open based on the arg provided.
-// A non-empty ref (branch, tag, commit) replaces the current ref for paths and the root.
-// A non-empty remote names the Git remote to build the URL from, instead of the default remote.
+// GetURL builds a browser URL for arg in the current repository.
+// A non-empty ref selects a branch, tag, or commit for a path or the repository tree.
+// An empty remote uses Git's default remote.
 func GetURL(arg, ref, remote string) (string, error) {
 	gitroot, err := gitw.Toplevel(".")
 	if err != nil {
-		// If toplevel fails, we might be in a bare repo
+		// Bare repositories have a Git directory but no working tree.
 		gitroot, err = gitw.AbsoluteGitDir(".")
 		if err != nil {
 			return "", errors.New("not a git repository")
@@ -69,7 +69,7 @@ func GetURL(arg, ref, remote string) (string, error) {
 		if t == Commit {
 			return "", errors.New("a ref cannot be combined with a commit")
 		}
-		// The root at a ref is the path URL with an empty path
+		// An empty path selects the tree for the requested ref.
 		t = Path
 	}
 	var lstart, lend int
@@ -92,7 +92,6 @@ func GetURL(arg, ref, remote string) (string, error) {
 
 	providers := Providers()
 
-	// Find the provider by exact host comparison.
 	var p Provider
 	for _, provider := range providers {
 		u, err := url.Parse(provider.BaseURL())
@@ -122,17 +121,16 @@ func GetURL(arg, ref, remote string) (string, error) {
 	return openURL, nil
 }
 
-// parsePath returns the cleaned path, relative to the gitroot, and the parsed start and end line numbers.
-// A path missing from disk is kept, as it may exist at another ref. A path outside the repo returns an
-// empty path, which gives the tree URL of the ref.
+// parsePath returns a path relative to gitroot and any requested line numbers.
+// It preserves missing paths because they may exist at another ref. The root
+// and paths outside the repository return an empty path for the ref's tree URL.
 func parsePath(path, gitroot string) (rel string, lstart, lend int) {
 	if path == "" {
 		return "", 0, 0
 	}
 
 	if stripped, start, end := stripLine(path); stripped != path {
-		// Prefer the literal, colon-suffixed argument when it names a real
-		// file or directory; otherwise treat the suffix as a line spec.
+		// Give an existing path priority over a line suffix.
 		if _, statErr := os.Stat(path); statErr != nil {
 			path, lstart, lend = stripped, start, end
 		}
@@ -146,7 +144,6 @@ func parsePath(path, gitroot string) (rel string, lstart, lend int) {
 	path, _ = filepath.Abs(path)
 	path = resolveSymlinks(path)
 
-	// Check if path is within Git root
 	rel, err := filepath.Rel(gitroot, path)
 	if err != nil || !filepath.IsLocal(rel) {
 		return "", 0, 0
@@ -156,11 +153,10 @@ func parsePath(path, gitroot string) (rel string, lstart, lend int) {
 		return "", 0, 0
 	}
 
-	// Convert all path separators to `/` and trim trailing `/`
 	return filepath.ToSlash(rel), lstart, lend
 }
 
-// resolveSymlinks resolves symlinks in path, or in its deepest existing ancestor if path is missing
+// resolveSymlinks resolves the deepest existing part of path and preserves any missing suffix.
 func resolveSymlinks(path string) string {
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		return resolved
@@ -172,8 +168,8 @@ func resolveSymlinks(path string) string {
 	return filepath.Join(resolveSymlinks(dir), filepath.Base(path))
 }
 
-// getRemoteRef returns the URL of the named remote (default when empty) and reference (branch, tag, commit), for a provided Git repository.
-// A non-empty ref is returned as is, otherwise the current ref is used.
+// getRemoteRef returns the remote URL and the ref to use in that repository.
+// Empty arguments select the default remote and current ref.
 func getRemoteRef(gitroot, ref, remote string) (string, string, error) {
 	remoteURL, err := gitw.RemoteURL(gitroot, remote)
 	if err != nil || ref != "" {
@@ -184,18 +180,19 @@ func getRemoteRef(gitroot, ref, remote string) (string, string, error) {
 	return remoteURL, ref, err
 }
 
-// scpRegex matches SCP-like remotes, e.g. git@github.com:owner/repo.git (user optional)
+// scpRegex matches SCP-style remotes such as git@github.com:owner/repo.git.
+// The username is optional.
 var scpRegex = regexp.MustCompile(`^(?:([^@/:\s]+)@)?([\w.-]+):(.*)$`)
 
-// parseRepository parses the host and repository (username or organization and repository name) from a remote string
+// parseRepository extracts the host and repository path from a Git remote.
+// Local paths have an empty host.
 func parseRepository(remote string) (host string, repo string, err error) {
-	// Absolute paths (including Windows drive paths, which url.Parse reads as a scheme) are local.
+	// Handle Windows drive letters before URL parsing can interpret them as schemes.
 	if filepath.IsAbs(remote) {
 		return "", cleanRepo(filepath.ToSlash(remote)), nil
 	}
 
-	// SCP-like syntax: git@host:owner/repo. Without a user, the path must look like
-	// owner/repo, so URLs ("://"), "user:pw@host:..." and "mailto:x" fall through.
+	// For SCP syntax without a username, require a repository path so URL forms reach url.Parse.
 	if m := scpRegex.FindStringSubmatch(remote); m != nil &&
 		(m[1] != "" || (strings.Contains(m[3], "/") && !strings.HasPrefix(m[3], "//") && !strings.Contains(m[3], "@"))) {
 		return m[2], cleanRepo(m[3]), nil
@@ -211,15 +208,14 @@ func parseRepository(remote string) (host string, repo string, err error) {
 	return u.Host, cleanRepo(u.Path), nil
 }
 
-// cleanRepo normalizes a remote path to owner/repo form
+// cleanRepo normalizes a remote path and strips its leading slash and .git suffix.
 func cleanRepo(p string) string {
 	return strings.TrimPrefix(strings.TrimSuffix(path.Clean(p), ".git"), "/")
 }
 
-// lineSuffixRegex matches trailing line numbers
 var lineSuffixRegex = regexp.MustCompile(`^[0-9-]+$`)
 
-// stripLine splits a trailing line suffix from arg, returning the path and line numbers
+// stripLine separates a trailing line or range suffix from a path.
 func stripLine(arg string) (path string, start int, end int) {
 	i := strings.LastIndex(arg, ":")
 	if i <= 0 {
@@ -249,18 +245,14 @@ func stripLine(arg string) (path string, start int, end int) {
 
 var commitSHARegex = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 
-// parseType parses and returns the Type of argument
 func parseType(arg string) Type {
-	// Return root type if no arg provided
 	if len(arg) == 0 {
 		return Root
 	}
 
-	// Check if arg is commit sha
 	if commitSHARegex.MatchString(arg) {
 		return Commit
 	}
 
-	// Assume all other arg are paths
 	return Path
 }

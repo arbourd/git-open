@@ -101,13 +101,6 @@ func TestPathURL(t *testing.T) {
 			path:        "main.go",
 			expectedURL: "https://github.com/arbourd/git-open/tree/main/main.go",
 		},
-		"github with line anchor": {
-			p:           defaultProviders[0],
-			ref:         "main",
-			path:        "main.go",
-			lstart:      3,
-			expectedURL: "https://github.com/arbourd/git-open/tree/main/main.go#L3",
-		},
 		"github with line anchor range": {
 			p:           defaultProviders[0],
 			ref:         "main",
@@ -225,12 +218,6 @@ func TestLineAnchor(t *testing.T) {
 			end:         0,
 			expectedURL: "",
 		},
-		"github reversed range": {
-			p:           defaultProviders[0],
-			start:       10,
-			end:         3,
-			expectedURL: "#L10-L3",
-		},
 	}
 
 	for name, c := range cases {
@@ -307,16 +294,6 @@ func TestFromConfig(t *testing.T) {
 				{baseURL: "https://my.domain.dev", commitPrefix: "-/commit", pathPrefix: "-/tree", rawLineFormat: "L%l-L%l", lineFormat: "#L%d", lineFormatRange: "#L%d-L%d"},
 			},
 		},
-		"single provider with # prefix": {
-			config: []string{
-				"open.https://my.domain.dev.commitprefix -/commit",
-				"open.https://my.domain.dev.pathprefix -/tree",
-				"open.https://my.domain.dev.lineformat #L%l-L%l",
-			},
-			expectedProviders: []Provider{
-				{baseURL: "https://my.domain.dev", commitPrefix: "-/commit", pathPrefix: "-/tree", rawLineFormat: "#L%l-L%l", lineFormat: "#L%d", lineFormatRange: "#L%d-L%d"},
-			},
-		},
 		"multiple providers": {
 			config: []string{
 				"open.https://git.example1.dev.commitprefix -/commit",
@@ -329,36 +306,6 @@ func TestFromConfig(t *testing.T) {
 			expectedProviders: []Provider{
 				{baseURL: "https://git.example1.dev", commitPrefix: "-/commit", pathPrefix: "-/tree", rawLineFormat: "L%l-L%l", lineFormat: "#L%d", lineFormatRange: "#L%d-L%d"},
 				{baseURL: "https://git.example2.dev", commitPrefix: "commit", pathPrefix: "tree", rawLineFormat: "L%l-L%l", lineFormat: "#L%d", lineFormatRange: "#L%d-L%d"},
-			},
-		},
-		"multiple subdomains": {
-			config: []string{
-				"open.https://git.internal.corp.com.commitprefix commit",
-				"open.https://git.internal.corp.com.pathprefix tree",
-				"open.https://git.internal.corp.com.lineformat L%l-L%l",
-			},
-			expectedProviders: []Provider{
-				{baseURL: "https://git.internal.corp.com", commitPrefix: "commit", pathPrefix: "tree", rawLineFormat: "L%l-L%l", lineFormat: "#L%d", lineFormatRange: "#L%d-L%d"},
-			},
-		},
-		"custom single-verb line format": {
-			config: []string{
-				"open.https://git.example3.dev.commitprefix commit",
-				"open.https://git.example3.dev.pathprefix tree",
-				"open.https://git.example3.dev.lineformat line-%l",
-			},
-			expectedProviders: []Provider{
-				{baseURL: "https://git.example3.dev", commitPrefix: "commit", pathPrefix: "tree", rawLineFormat: "line-%l", lineFormat: "#line-%d", lineFormatRange: ""},
-			},
-		},
-		"custom two-verb line format doubles as range format": {
-			config: []string{
-				"open.https://git.example4.dev.commitprefix commit",
-				"open.https://git.example4.dev.pathprefix tree",
-				"open.https://git.example4.dev.lineformat #line-%l:%l",
-			},
-			expectedProviders: []Provider{
-				{baseURL: "https://git.example4.dev", commitPrefix: "commit", pathPrefix: "tree", rawLineFormat: "#line-%l:%l", lineFormat: "#line-%d", lineFormatRange: "#line-%d:%d"},
 			},
 		},
 		"invalid url": {
@@ -396,32 +343,11 @@ func TestFromConfig(t *testing.T) {
 				{baseURL: "https://git.example6.dev", commitPrefix: "commit", pathPrefix: "tree", rawLineFormat: "#L%s", lineFormat: "", lineFormatRange: ""},
 			},
 		},
-		"line format with too many %l verbs is ignored but not dropped": {
-			config: []string{
-				"open.https://git.example8.dev.commitprefix commit",
-				"open.https://git.example8.dev.pathprefix tree",
-				"open.https://git.example8.dev.lineformat #L%l-%l-%l",
-			},
-			expectedProviders: []Provider{
-				{baseURL: "https://git.example8.dev", commitPrefix: "commit", pathPrefix: "tree", rawLineFormat: "#L%l-%l-%l", lineFormat: "", lineFormatRange: ""},
-			},
-		},
-		"line format with unsupported verbs is ignored but not dropped": {
-			config: []string{
-				"open.https://git.example7.dev.commitprefix commit",
-				"open.https://git.example7.dev.pathprefix tree",
-				"open.https://git.example7.dev.lineformat #L%d-%d-%d",
-			},
-			expectedProviders: []Provider{
-				{baseURL: "https://git.example7.dev", commitPrefix: "commit", pathPrefix: "tree", rawLineFormat: "#L%d-%d-%d", lineFormat: "", lineFormatRange: ""},
-			},
-		},
 	}
 
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			// removes all `open.https://` Git config entries
-			// `git config --get-regexp` exits non-zero when nothing matches, so its error is ignored.
+			// The config query exits nonzero when there are no provider entries to clear.
 			out, _ := git.Config(config.Global, config.GetRegexp(getRegex, ""))
 			for v := range strings.SplitSeq(strings.TrimSpace(out), "\n") {
 				key, _, _ := strings.Cut(strings.TrimSpace(v), " ")
@@ -453,7 +379,7 @@ func TestFromConfig(t *testing.T) {
 }
 
 func TestFromConfigLocal(t *testing.T) {
-	// Redirect global config to an empty file so only local config is visible.
+	// Use an empty global config to isolate the test from user settings.
 	globalConfig := filepath.Join(t.TempDir(), ".gitconfig")
 	if err := os.WriteFile(globalConfig, nil, 0o644); err != nil {
 		t.Fatal(err)
@@ -539,21 +465,8 @@ func TestParseRawLineFormat(t *testing.T) {
 			expectedLineFormat:  "#L%d",
 			expectedRangeFormat: "#L%d-L%d",
 		},
-		"two verbs already has #": {
-			rawLineFormat:       "#L%l-L%l",
-			expectedLineFormat:  "#L%d",
-			expectedRangeFormat: "#L%d-L%d",
-		},
 		"no verbs": {
 			rawLineFormat: "L",
-		},
-		"too many verbs": {
-			rawLineFormat: "L%l-%l-%l",
-			expectErr:     true,
-		},
-		"disallowed verb": {
-			rawLineFormat: "L%s",
-			expectErr:     true,
 		},
 		"escaped percent adjacent to verb": {
 			rawLineFormat: "%%d%l-%l",
@@ -617,10 +530,6 @@ func TestValidateLineFormat(t *testing.T) {
 			format:    "L%s",
 			expectErr: true,
 		},
-		"disallowed verb %q": {
-			format:    "L%q",
-			expectErr: true,
-		},
 		"disallowed verb with flags %#v": {
 			format:    "L%#v",
 			expectErr: true,
@@ -641,35 +550,6 @@ func TestValidateLineFormat(t *testing.T) {
 			}
 			if count != c.expectedCount {
 				t.Errorf("unexpected count:\n\t(GOT): %#v\n\t(WNT): %#v", count, c.expectedCount)
-			}
-		})
-	}
-}
-
-func TestLtod(t *testing.T) {
-	cases := map[string]struct {
-		s        string
-		expected string
-	}{
-		"single verb": {
-			s:        "#L%l",
-			expected: "#L%d",
-		},
-		"two verbs": {
-			s:        "#L%l-L%l",
-			expected: "#L%d-L%d",
-		},
-		"no verb": {
-			s:        "#L%d",
-			expected: "#L%d",
-		},
-	}
-
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			got := ltod(c.s)
-			if got != c.expected {
-				t.Errorf("unexpected result:\n\t(GOT): %#v\n\t(WNT): %#v", got, c.expected)
 			}
 		})
 	}

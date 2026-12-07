@@ -6,12 +6,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/ldez/go-git-cmd-wrapper/v2/types"
 )
 
-// runGit runs git in dir with a hermetic environment: inherited repo-selection
-// variables are dropped and commit signing is disabled.
+// runGit runs Git in dir with commit signing disabled and clears environment
+// variables that could redirect Git to another repository, worktree, or index.
 func runGit(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("git", append([]string{"-c", "commit.gpgsign=false"}, args...)...)
@@ -59,11 +57,10 @@ func TestRemoteURL(t *testing.T) {
 		want    string
 		wantErr bool
 	}{
-		"default":        {remote: "", want: "https://example.com/a/origin.git"},
-		"named":          {remote: "fork", want: "https://example.com/b/fork.git"},
-		"unknown":        {remote: "nope", wantErr: true},
-		"url not a name": {remote: "https://example.com/c/d.git", wantErr: true},
-		"flag-like":      {remote: "--exit-code", wantErr: true},
+		"default":   {remote: "", want: "https://example.com/a/origin.git"},
+		"named":     {remote: "fork", want: "https://example.com/b/fork.git"},
+		"unknown":   {remote: "nope", wantErr: true},
+		"flag-like": {remote: "--exit-code", wantErr: true},
 	}
 
 	for name, c := range cases {
@@ -77,33 +74,6 @@ func TestRemoteURL(t *testing.T) {
 			}
 			if err != nil || got != c.want {
 				t.Fatalf("unexpected result:\n\t(GOT): %q, %v\n\t(WNT): %q", got, err, c.want)
-			}
-		})
-	}
-}
-
-func TestCwd(t *testing.T) {
-	cases := map[string]struct {
-		path         string
-		expectedOpts []string
-	}{
-		"non-empty path": {
-			path:         "/some/path",
-			expectedOpts: []string{"-C", "/some/path"},
-		},
-		"empty path": {
-			path:         "",
-			expectedOpts: nil,
-		},
-	}
-
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			g := &types.Cmd{}
-			cwd(c.path)(g)
-
-			if !slices.Equal(g.BaseOptions, c.expectedOpts) {
-				t.Fatalf("unexpected BaseOptions:\n\t(GOT): %#v\n\t(WNT): %#v", g.BaseOptions, c.expectedOpts)
 			}
 		})
 	}

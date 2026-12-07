@@ -67,8 +67,8 @@ type options struct {
 	done      bool // help or version was requested
 }
 
-// processArgs parses args, printing help or the version to stdout if asked.
-// Help and version win wherever they appear before "--", which makes later arguments positional.
+// processArgs parses args and handles help or version flags before ordinary validation.
+// Arguments after "--" are positional.
 func processArgs(args []string, stdout io.Writer) (options, error) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -77,7 +77,7 @@ func processArgs(args []string, stdout io.Writer) (options, error) {
 		}
 		switch a {
 		case "-r", "--ref", "-R", "--remote":
-			// The value is not a flag, unless it is "--": that is a missing value, reported below.
+			// Skip the value so it cannot trigger help or version.
 			if i+1 < len(args) && args[i+1] != "--" {
 				i++
 			}
@@ -121,9 +121,8 @@ func processArgs(args []string, stdout io.Writer) (options, error) {
 	return opts, nil
 }
 
-// optionValue returns the value of the option at args[*i], from "--name=value" or the next argument (advancing *i).
-// An empty value, or one starting with "-", means the value is missing: it is almost certainly the next flag.
-// This also rules out the rare remote name that starts with "-".
+// optionValue reads the value from "--name=value" or advances *i to the next argument.
+// Empty values and values starting with "-" are treated as missing.
 func optionValue(args []string, i *int) (string, error) {
 	name, value, hasValue := strings.Cut(args[*i], "=")
 	if !hasValue && *i+1 < len(args) {

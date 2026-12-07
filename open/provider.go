@@ -11,7 +11,6 @@ import (
 	"github.com/arbourd/git-open/gitw"
 )
 
-// defaultProviders is a list of built-in Providers
 var defaultProviders = []Provider{
 	{
 		baseURL:      "https://github.com",
@@ -55,7 +54,7 @@ func Providers() []Provider {
 	return slices.Concat(defaultProviders, fromConfig())
 }
 
-// Provider represents the Git platforms domain and URL pathing.
+// Provider defines the base URL, path prefixes, and line anchors for a Git host.
 type Provider struct {
 	baseURL      string
 	commitPrefix string
@@ -66,28 +65,30 @@ type Provider struct {
 	lineFormatRange string
 }
 
-// BaseURL returns the provider's base URL as a string
+// BaseURL returns the URL prefix shared by repositories on the provider.
 func (p Provider) BaseURL() string {
 	return p.baseURL
 }
 
-// CommitURL returns URL of a commit as a string
+// CommitURL returns the URL for commitSHA in repo.
 func (p Provider) CommitURL(repo, commitSHA string) string {
 	return escapePath(strings.Join([]string{p.baseURL, repo, p.commitPrefix, commitSHA}, "/"))
 }
 
-// PathURL returns URL of a file with line anchors as a string
+// PathURL returns the URL for path at ref, with a line anchor when supported.
+// An empty path selects the tree at ref.
 func (p Provider) PathURL(repo, ref, path string, lstart, lend int) string {
 	u := strings.Join([]string{p.baseURL, repo, p.pathPrefix, ref, path}, "/")
 	return escapePath(u) + p.lineAnchor(lstart, lend)
 }
 
-// RootURL returns URL of the root repository as a string
+// RootURL returns the repository's landing page URL.
 func (p Provider) RootURL(repo string) string {
 	return escapePath(strings.Join([]string{p.baseURL, repo}, "/"))
 }
 
-// lineAnchor returns a URL anchor highlighting a line or range of lines like `#L3` or `#L3-L10`
+// lineAnchor formats a URL fragment for a line or range.
+// A range falls back to its start line when the provider only supports single lines.
 func (p Provider) lineAnchor(start, end int) string {
 	if start == 0 || p.lineFormat == "" {
 		return ""
@@ -100,9 +101,8 @@ func (p Provider) lineAnchor(start, end int) string {
 
 const getRegex = `^open\..*(prefix|format)$`
 
-// fromConfig returns a slice of [Provider] from the global Git config.
-//
-// The Git config structure includes a base URL as an argument, commit prefix, path prefix and line format string.
+// fromConfig loads custom providers from Git config. Each open subsection
+// names a base URL and sets the path prefixes and optional line format.
 //
 //	[open "https://git.mydomain.dev"]
 //	  commitprefix = commit
@@ -191,8 +191,8 @@ func fromConfig() []Provider {
 	return providers
 }
 
-// parseRawLineFormat parses the single argument line format and range from the raw line format
-// with an html anchor or returns a validation error
+// parseRawLineFormat builds fmt templates for URL fragments from the configured %l verbs.
+// One verb defines a single line. Two define a range and its single-line fallback.
 func parseRawLineFormat(rawLineFormat string) (lineFormat, lineFormatRange string, err error) {
 	count, err := validateLineFormat(rawLineFormat)
 	if err != nil {
@@ -218,8 +218,7 @@ func parseRawLineFormat(rawLineFormat string) (lineFormat, lineFormatRange strin
 	return lineFormat, rawLineFormat, nil
 }
 
-// validateLineFormat returns the number of `%l` verbs in a lineformat string, or an error if
-// there are more than two verbs or any verb other than the fake `%l` is used
+// validateLineFormat counts up to two %l verbs and accepts %% as a literal percent.
 func validateLineFormat(format string) (count int, err error) {
 	stripped := strings.ReplaceAll(format, "%%", "")
 	count = strings.Count(stripped, "%l")
@@ -233,12 +232,11 @@ func validateLineFormat(format string) (count int, err error) {
 	return count, nil
 }
 
-// ltod convers the custom format `%l` verb to `%d`
 func ltod(s string) string {
 	return strings.ReplaceAll(s, "%l", "%d")
 }
 
-// escapePath escapes the URL with url.PathEscape, but unescapes `/` and trims trailing `/`
+// escapePath escapes URL path characters, preserves slash separators, and removes a trailing slash.
 func escapePath(u string) string {
 	return strings.TrimSuffix(strings.ReplaceAll(url.PathEscape(u), "%2F", "/"), "/")
 }
