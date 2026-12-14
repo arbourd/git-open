@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/arbourd/git-open/open"
 )
 
 func TestProcessArgs(t *testing.T) {
@@ -22,7 +24,55 @@ func TestProcessArgs(t *testing.T) {
 		},
 		"two arguments": {
 			args:    []string{"LICENSE", "README.md"},
-			wantErr: "too many arguments",
+			wantErr: `too many targets: "README.md"`,
+		},
+		"path with equals": {
+			args: []string{"--path=main.go:10"},
+			want: options{arg: "main.go:10", target: open.Path},
+		},
+		"commit with equals": {
+			args: []string{"--commit=abc1234"},
+			want: options{arg: "abc1234", target: open.Commit},
+		},
+		"path then commit": {
+			args:    []string{"--path", "a", "--commit", "abc1234"},
+			wantErr: `too many targets: "--commit"`,
+		},
+		"path then positional": {
+			args:    []string{"--path", "a", "b"},
+			wantErr: `too many targets: "b"`,
+		},
+		"repeated path": {
+			args:    []string{"--path", "a", "--path", "b"},
+			wantErr: `too many targets: "--path"`,
+		},
+		"positional then commit with equals": {
+			args:    []string{"a", "--commit=abc1234"},
+			wantErr: `too many targets: "--commit=abc1234"`,
+		},
+		"path with ref": {
+			args: []string{"--path", "a", "-r", "main"},
+			want: options{arg: "a", target: open.Path, ref: "main"},
+		},
+		"commit and ref are passed to GetURL": {
+			args: []string{"--commit", "abc1234", "-r", "main"},
+			want: options{arg: "abc1234", target: open.Commit, ref: "main"},
+		},
+		"path with remote and no browser": {
+			args: []string{"--path", "a", "-R", "fork", "-n"},
+			want: options{arg: "a", target: open.Path, remote: "fork", noBrowser: true},
+		},
+		"path value is not version": {
+			args:    []string{"--path", "-v"},
+			wantErr: `option "--path" requires a value`,
+		},
+		"commit value is double dash before help": {
+			args:    []string{"--commit", "--", "-h"},
+			wantErr: `option "--commit" requires a value`,
+		},
+		"missing commit value takes precedence over target count": {
+			args:    []string{"--path", "a", "--commit"},
+			wantErr: `option "--commit" requires a value`,
 		},
 		"no-browser short": {
 			args: []string{"-n"},
@@ -46,7 +96,7 @@ func TestProcessArgs(t *testing.T) {
 		},
 		"no-browser after double dash is an extra argument": {
 			args:    []string{"--", "LICENSE", "-n"},
-			wantErr: "too many arguments",
+			wantErr: `too many targets: "-n"`,
 		},
 		"no-browser with help": {
 			args:        []string{"-n", "--help"},
@@ -90,7 +140,7 @@ func TestProcessArgs(t *testing.T) {
 			expectedOut: "Usage: git-open",
 			want:        options{done: true},
 		},
-		"version wins over too many arguments": {
+		"version wins over too many targets": {
 			args:        []string{"a", "b", "-v"},
 			expectedOut: "git-open dev\n",
 			want:        options{done: true},

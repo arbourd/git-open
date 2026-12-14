@@ -7,19 +7,34 @@ git-open \- open a git repository, file, or commit in the browser
 .RI [ path | commit ]
 .SH DESCRIPTION
 .B git-open
-opens the current repository in the web browser. With an argument, it opens
-that file, folder, or commit instead. Providers are matched by the host of the
-remote URL.
+opens the current repository in the web browser. Pass a path or commit hash
+to open a file, folder, or commit.
+The host of the remote URL determines the provider.
 .PP
 A path that does not exist is still opened, so the URL may 404. A path outside
 the repository, or \fB\&.\fR at its root, opens the tree URL at the ref.
 .SH OPTIONS
 .TP
+.BI \-\-path " path"
+Open a file or folder. The path can include a line suffix.
+The
+.BI \-\-path= path
+form also works.
+.TP
+.BI \-\-commit " sha"
+Open a commit by hash. Use 7 to 64 lowercase hexadecimal characters.
+The
+.BI \-\-commit= sha
+form also works.
+.TP
 .BR \-r ", " \-\-ref " " \fIref\fR
-Open at a branch, tag, or commit instead of the current branch. Applies to the
-repository root, files, and folders. It cannot be combined with a
-.I commit
-argument. The ref is used literally and is not checked, so origin/main 404s. The
+Select a branch, tag, or commit for a file or tree URL.
+Combining this option with a commit-page target returns an error.
+To open a file at a commit, use
+.BR \-\-path " " \fIfile\fR " " \-r " " \fIsha\fR .
+Use the branch name on the remote, such as
+.BR main .
+git-open uses the ref as written. The
 .BI \-\-ref= ref
 form is also accepted.
 .TP
@@ -43,18 +58,24 @@ for the usage text.
 Print the version and exit.
 .TP
 .B \-\-
-Treat every following argument as a path, even if it begins with a dash.
+End option parsing so an argument that begins with a dash can be used as a
+target. For example,
+.B git open \-\- \-odd\-file\-name
+opens the file named
+.BR \-odd\-file\-name .
+git-open still decides whether the argument is a path or a commit.
 .SH ARGUMENTS
-.TP
-.I path
-A file or folder in the repository. A trailing
+If you pass a target on its own, git-open treats it as a path by default.
+It treats 7 to 64 lowercase hexadecimal characters as a commit hash unless a
+local file or folder has that name.
+.PP
+Paths can be absolute or relative to the current directory. To open specific
+lines in a file, append
 .I :line
 or
-.I :start\-end
-opens that line or range of lines of a file. The suffix is ignored for a folder.
-.TP
-.I commit
-A commit hash of 7 to 64 lowercase hexadecimal characters.
+.IR :start\-end .
+If the full name exists locally, git-open uses that name. For a folder,
+git-open ignores the line suffix.
 .SH CONFIGURATION
 Providers other than github.com, gitlab.com, bitbucket.org and codeberg.org
 are added with git config. Local repository config takes precedence over global.
@@ -93,10 +114,11 @@ to standard error.
 .SH EXAMPLES
 .EX
 $ git open
-$ git open main.go
-$ git open main.go:42\-50
-$ git open 7605d91
-$ git open main.go \-n
+$ git open \-\-path main.go
+$ git open \-\-path main.go:42\-50
+$ git open \-\-commit 7605d91
+$ git open \-\-path main.go \-r 7605d91
+$ git open \-n \-\-path main.go:42
 $ git open main.go \-\-ref v1.0.0
 $ git open main.go \-R fork
 $ git \-C ~/src/my\-repo open

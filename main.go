@@ -21,6 +21,8 @@ Arguments:
                Files accept a :line or :start-end suffix
 
 Options:
+      --path <path>    Open a file or folder (accepts :line or :start-end)
+      --commit <sha>   Open a commit by hash
   -r, --ref <ref>      Open at a branch, tag, or commit instead of the current branch
   -R, --remote <name>  Use the named remote instead of the default
   -n, --no-browser     Print the URL instead of opening it
@@ -37,7 +39,7 @@ func main() {
 		return
 	}
 
-	url, err := open.GetURL(opts.arg, opts.ref, opts.remote)
+	url, err := open.GetURL(opts.arg, opts.target, opts.ref, opts.remote)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %s\n", err)
 		os.Exit(1)
@@ -61,6 +63,7 @@ func main() {
 
 type options struct {
 	arg       string
+	target    open.Type
 	ref       string
 	remote    string
 	noBrowser bool
@@ -76,7 +79,7 @@ func processArgs(args []string, stdout io.Writer) (options, error) {
 			break
 		}
 		switch a {
-		case "-r", "--ref", "-R", "--remote":
+		case "--path", "--commit", "-r", "--ref", "-R", "--remote":
 			// Skip the value so it cannot trigger help or version.
 			if i+1 < len(args) && args[i+1] != "--" {
 				i++
@@ -96,27 +99,43 @@ func processArgs(args []string, stdout io.Writer) (options, error) {
 	count := 0
 	for i := 0; i < len(args); i++ {
 		a := args[i]
+		name, _, _ := strings.Cut(a, "=")
+		arg, target := a, open.Auto
 		switch {
 		case positional || !strings.HasPrefix(a, "-"):
-			if count++; count > 1 {
-				return options{}, fmt.Errorf("too many arguments: %q\n\n%s", a, usage)
+		case name == "--path":
+			target = open.Path
+			if arg, err = optionValue(args, &i); err != nil {
+				return options{}, err
 			}
-			opts.arg = a
+		case name == "--commit":
+			target = open.Commit
+			if arg, err = optionValue(args, &i); err != nil {
+				return options{}, err
+			}
 		case a == "--":
 			positional = true
-		case a == "-r" || a == "--ref" || strings.HasPrefix(a, "--ref="):
+			continue
+		case a == "-r" || name == "--ref":
 			if opts.ref, err = optionValue(args, &i); err != nil {
 				return options{}, err
 			}
-		case a == "-R" || a == "--remote" || strings.HasPrefix(a, "--remote="):
+			continue
+		case a == "-R" || name == "--remote":
 			if opts.remote, err = optionValue(args, &i); err != nil {
 				return options{}, err
 			}
+			continue
 		case a == "-n" || a == "--no-browser":
 			opts.noBrowser = true
+			continue
 		default:
 			return options{}, fmt.Errorf("unknown option %q\n\n%s", a, usage)
 		}
+		if count++; count > 1 {
+			return options{}, fmt.Errorf("too many targets: %q\n\n%s", a, usage)
+		}
+		opts.arg, opts.target = arg, target
 	}
 	return opts, nil
 }

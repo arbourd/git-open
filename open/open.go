@@ -20,8 +20,11 @@ import (
 type Type int
 
 const (
+	// Auto infers the target type from the argument.
+	Auto Type = iota
+
 	// Commit points to a specific commit.
-	Commit Type = iota
+	Commit
 
 	// Path points to a file or directory at a ref.
 	Path
@@ -47,9 +50,10 @@ func InBrowser(url string) error {
 }
 
 // GetURL builds a browser URL for arg in the current repository.
-// A non-empty ref selects a branch, tag, or commit for a path or the repository tree.
-// An empty remote uses Git's default remote.
-func GetURL(arg, ref, remote string) (string, error) {
+// Auto infers the target type from arg. An empty remote uses Git's default.
+// A non-empty ref selects a branch, tag, or commit for a path or tree.
+// Commit targets require an empty ref.
+func GetURL(arg string, t Type, ref, remote string) (string, error) {
 	gitroot, err := gitw.Toplevel(".")
 	if err != nil {
 		// Bare repositories have a Git directory but no working tree.
@@ -59,16 +63,16 @@ func GetURL(arg, ref, remote string) (string, error) {
 		}
 	}
 
-	t := parseType(arg)
-	if t == Commit {
-		if _, err := os.Stat(arg); err == nil {
-			t = Path
-		}
+	switch {
+	case t == Auto:
+		t = parseType(arg)
+	case t == Commit && !commitSHARegex.MatchString(arg):
+		return "", fmt.Errorf("invalid commit: %q", arg)
+	}
+	if ref != "" && t == Commit {
+		return "", errors.New("a ref cannot be combined with a commit")
 	}
 	if ref != "" {
-		if t == Commit {
-			return "", errors.New("a ref cannot be combined with a commit")
-		}
 		// An empty path selects the tree for the requested ref.
 		t = Path
 	}
@@ -77,9 +81,15 @@ func GetURL(arg, ref, remote string) (string, error) {
 		arg, lstart, lend = parsePath(arg, gitroot)
 	}
 
-	remoteURL, ref, err := getRemoteRef(gitroot, ref, remote)
+	remoteURL, err := gitw.RemoteURL(gitroot, remote)
 	if err != nil {
 		return "", err
+	}
+	// Root and commit URLs need no branch, so they work before the first commit.
+	if t == Path && ref == "" {
+		if ref, err = gitw.CurrentRef(gitroot); err != nil {
+			return "", err
+		}
 	}
 
 	host, repo, err := parseRepository(remoteURL)
@@ -168,18 +178,6 @@ func resolveSymlinks(path string) string {
 	return filepath.Join(resolveSymlinks(dir), filepath.Base(path))
 }
 
-// getRemoteRef returns the remote URL and the ref to use in that repository.
-// Empty arguments select the default remote and current ref.
-func getRemoteRef(gitroot, ref, remote string) (string, string, error) {
-	remoteURL, err := gitw.RemoteURL(gitroot, remote)
-	if err != nil || ref != "" {
-		return remoteURL, ref, err
-	}
-
-	ref, err = gitw.CurrentRef(gitroot)
-	return remoteURL, ref, err
-}
-
 // scpRegex matches SCP-style remotes such as git@github.com:owner/repo.git.
 // The username is optional.
 var scpRegex = regexp.MustCompile(`^(?:([^@/:\s]+)@)?([\w.-]+):(.*)$`)
@@ -250,9 +248,11 @@ func parseType(arg string) Type {
 		return Root
 	}
 
-	if commitSHARegex.MatchString(arg) {
-		return Commit
+	if !commitSHARegex.MatchString(arg) {
+		return Path
 	}
-
-	return Path
+	if _, err := os.Stat(arg); err == nil {
+		return Path
+	}
+	return Commit
 }

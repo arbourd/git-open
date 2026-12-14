@@ -56,6 +56,7 @@ func TestGetURL(t *testing.T) {
 
 	cases := map[string]struct {
 		arg         string
+		target      Type
 		ref         string
 		expectedURL string
 	}{
@@ -93,6 +94,16 @@ func TestGetURL(t *testing.T) {
 		"file": {
 			arg:         "open_test.go",
 			expectedURL: "https://github.com/arbourd/git-open/tree/%s/open/open_test.go",
+		},
+		"forced path with missing hex name": {
+			arg:         "cafe123",
+			target:      Path,
+			expectedURL: "https://github.com/arbourd/git-open/tree/%s/open/cafe123",
+		},
+		"forced path with line": {
+			arg:         "open_test.go:10",
+			target:      Path,
+			expectedURL: "https://github.com/arbourd/git-open/tree/%s/open/open_test.go#L10",
 		},
 		"commit sha": {
 			arg:         "7605d91",
@@ -132,7 +143,7 @@ func TestGetURL(t *testing.T) {
 				expectedURL = fmt.Sprintf(c.expectedURL, ref)
 			}
 
-			url, err := GetURL(c.arg, c.ref, "")
+			url, err := GetURL(c.arg, c.target, c.ref, "")
 			if err != nil {
 				t.Fatalf("unexpected error:\n\t(GOT): %#v\n\t(WNT): nil", err)
 			}
@@ -143,21 +154,80 @@ func TestGetURL(t *testing.T) {
 	}
 }
 
+func TestGetURLNoCommits(t *testing.T) {
+	dir := t.TempDir()
+	runGit(t, dir, "init")
+	runGit(t, dir, "remote", "add", "origin", "https://github.com/example/repo.git")
+	t.Chdir(dir)
+
+	for name, c := range map[string]struct {
+		arg    string
+		target Type
+		want   string
+	}{
+		"root":   {"", Auto, "https://github.com/example/repo"},
+		"commit": {"7605d91", Commit, "https://github.com/example/repo/commit/7605d91"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := GetURL(c.arg, c.target, "", "")
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != c.want {
+				t.Fatalf("got %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestGetURLForcedCommit(t *testing.T) {
+	dir := t.TempDir()
+	runGit(t, dir, "init")
+	runGit(t, dir, "remote", "add", "origin", "https://github.com/example/repo.git")
+	const sha = "7605d91"
+	if err := os.WriteFile(filepath.Join(dir, sha), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+
+	got, err := GetURL(sha, Commit, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "https://github.com/example/repo/commit/" + sha
+	if got != want {
+		t.Fatalf("GetURL returned %q, want %q", got, want)
+	}
+}
+
 func TestGetURLRefWithCommit(t *testing.T) {
-	_, err := GetURL("7605d91", "v1.0.0", "")
-	if err == nil || err.Error() != "a ref cannot be combined with a commit" {
-		t.Fatalf("unexpected error:\n\t(GOT): %v\n\t(WNT): a ref cannot be combined with a commit", err)
+	const wantErr = "a ref cannot be combined with a commit"
+	for name, target := range map[string]Type{"auto": Auto, "commit": Commit} {
+		t.Run(name, func(t *testing.T) {
+			_, err := GetURL("7605d91", target, "v1.0.0", "")
+			if err == nil || err.Error() != wantErr {
+				t.Fatalf("got %v, want %s", err, wantErr)
+			}
+		})
 	}
 }
 
 func TestGetURLErrors(t *testing.T) {
 	cases := map[string]struct {
+		arg     string
+		target  Type
 		setup   func(t *testing.T, dir string)
 		wantErr string
 	}{
 		"not a git repository": {
 			setup:   func(t *testing.T, dir string) {},
 			wantErr: "not a git repository",
+		},
+		"invalid forced commit": {
+			arg:     "HEAD",
+			target:  Commit,
+			setup:   func(t *testing.T, dir string) { runGit(t, dir, "init") },
+			wantErr: `invalid commit: "HEAD"`,
 		},
 		"local remote": {
 			setup: func(t *testing.T, dir string) {
@@ -187,7 +257,7 @@ func TestGetURLErrors(t *testing.T) {
 			c.setup(t, dir)
 			t.Chdir(dir)
 
-			_, err := GetURL("", "", "")
+			_, err := GetURL(c.arg, c.target, "", "")
 			if err == nil {
 				t.Fatal("expected error, got nil")
 			}
@@ -208,7 +278,7 @@ func TestGetURLRemote(t *testing.T) {
 	runGit(t, dir, "commit", "--allow-empty", "-m", "init")
 	t.Chdir(dir)
 
-	if _, err := GetURL("", "", "nope"); err == nil || !strings.Contains(err.Error(), `no such remote: "nope"`) {
+	if _, err := GetURL("", Auto, "", "nope"); err == nil || !strings.Contains(err.Error(), `no such remote: "nope"`) {
 		t.Fatalf("unexpected error for unknown remote: %v", err)
 	}
 
@@ -217,7 +287,7 @@ func TestGetURLRemote(t *testing.T) {
 		{"", "fork", "https://gitlab.com/someone/repo"},
 		{"v1", "fork", "https://gitlab.com/someone/repo/-/tree/v1"},
 	} {
-		url, err := GetURL("", c.ref, c.remote)
+		url, err := GetURL("", Auto, c.ref, c.remote)
 		if err != nil {
 			t.Fatalf("remote %q: unexpected error: %v", c.remote, err)
 		}
@@ -241,7 +311,7 @@ func TestGetURLBareRepo(t *testing.T) {
 
 	t.Chdir(bareDir)
 
-	url, err := GetURL("", "", "")
+	url, err := GetURL("", Auto, "", "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -288,7 +358,7 @@ func TestGetURLWorktree(t *testing.T) {
 
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			url, err := GetURL(c.arg, "", "")
+			url, err := GetURL(c.arg, Auto, "", "")
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
