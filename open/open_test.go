@@ -492,6 +492,16 @@ func TestParseRepository(t *testing.T) {
 	}
 }
 
+func TestParseRepositoryInvalidRemoteOmitsCredentials(t *testing.T) {
+	_, _, err := parseRepository("https://dummy-user:dummy-password@example.com/%zz")
+	if err == nil {
+		t.Fatal("expected an error for a malformed remote")
+	}
+	if strings.Contains(err.Error(), "dummy-user") || strings.Contains(err.Error(), "dummy-password") {
+		t.Error("error exposes remote credentials")
+	}
+}
+
 func TestParseType(t *testing.T) {
 	cases := map[string]struct {
 		arg          string

@@ -72,7 +72,7 @@ For a `Path` target without `-r`, `gitw.CurrentRef` reads the current branch or,
 
 ### Credentials
 
-The generated URL uses the provider's base URL and the remote's repository path. It leaves out user credentials from the remote URL. A parsing error can still include the input URL.
+Generated URLs omit credentials from the Git remote. If the remote URL is malformed, the error omits the entire input URL.
 
 ## Testing
 

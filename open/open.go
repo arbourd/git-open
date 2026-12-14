@@ -197,10 +197,8 @@ func parseRepository(remote string) (host string, repo string, err error) {
 	}
 
 	u, err := url.Parse(remote)
-	if err != nil {
-		return "", "", fmt.Errorf("unable to parse remote url: %w", err)
-	}
-	if u.Opaque != "" {
+	// url.Parse errors echo the input, which can contain credentials.
+	if err != nil || u.Opaque != "" {
 		return "", "", errors.New("unable to parse remote url: unsupported format")
 	}
 	return u.Host, cleanRepo(u.Path), nil
