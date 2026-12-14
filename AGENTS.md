@@ -1,89 +1,37 @@
 # AGENTS.md
 
-`git-open` opens the current Git repository (or a specific file, folder, or commit) in the browser. Installed as `git-open` on PATH; invoked as `git open [arg]`.
+## Run locally
 
-## Commands
+Use `-n` whenever you run `git open`, `git-open`, or `./git-open`. Ask before testing a browser launch. Use `-h` for in-binary help because Git intercepts `git open --help`.
+
+For Go changes, run the relevant checks.
 
 ```sh
-go build .            # produces ./git-open binary
+go build .
 go vet ./...
 go test -race ./...
 golangci-lint run ./...
 govulncheck ./...
-actionlint            # lint .github/workflows; run after changing anything there (local only; not run in CI)
 ```
 
-After changing `.github/renovate.json`, validate it: `npx --yes --package renovate -- renovate-config-validator --strict`.
+Run `actionlint` after changes to `.github/workflows`.
 
-Always add `-n` when running `git open`, `git-open` or `./git-open`; without it, it launches a real browser. Only run it without `-n` when deliberately testing the browser launch, and ask first.
+After changing `.github/renovate.json`, run `bunx --package renovate renovate-config-validator --strict`.
 
-## Layout
+## Change the CLI or URL flow
 
-```
-main.go                   CLI entry point — processArgs (flags, usage; returns `options`), Version (set by goreleaser ldflags)
-main_test.go              unit test for processArgs (help/version, `-r`/`--ref`, `-R`/`--remote`, `-n`/`--no-browser`, unknown option, too many arguments, `--`)
-man/git-open.1            Man page; shipped in release archives
-skills/git-open/SKILL.md  Agent skill; update whenever the CLI's flags, output, or behavior change
-.goreleaser.yml           Release archives (ship LICENSE*, README*, man/*); ldflags `-s -w -X main.Version`
-.golangci.yml             golangci-lint config (errcheck excludes `(*os.File).Close`)
-.github/workflows/ci.yml  test, lint, vulncheck; snapshot on branches; release on `v*` tags
-open/
-  open.go                 GetURL, InBrowser, path/type/repo parsing
-  provider.go             Provider struct, defaultProviders, Providers/fromConfig, line-format parsing (parseRawLineFormat, validateLineFormat)
-  open_test.go            integration tests
-  provider_test.go        unit + integration tests for provider loading
-gitw/
-  gitw.go                 thin git wrappers: Toplevel, AbsoluteGitDir, RemoteURL, CurrentRef, ConfigGetRegexp
-  gitw_test.go            unit tests for gitw
-```
+Before changing argument parsing, target resolution, or providers, read [ARCHITECTURE.md](ARCHITECTURE.md). Update it when that flow changes.
 
-## Data flow
+- For new flags, add cases in `TestProcessArgs`. Update `usage`, [the man page](man/git-open.1), [the README](README.md), and [the agent skill](skills/git-open/SKILL.md). Update the skill whenever CLI output or behavior changes.
+- Use `optionValue` for new value flags. Add each flag spelling to the first `switch` in `processArgs` so the help and version scan skips its separate value.
+- Read the flag value before counting its target. Count positional targets, `--path`, and `--commit` in one place after the switch. Preserve how `parseType` resolves positional targets.
+- Keep URL generation in `open/`. Use `filepath.ToSlash` for filesystem paths in URLs.
+- Use `gitw` or `ldez/go-git-cmd-wrapper/v2` for Git operations outside tests. Keep the fallback from `gitw.Toplevel` to `gitw.AbsoluteGitDir` for bare repositories.
+- Wrap errors with `fmt.Errorf("context: %w", err)`. For an unknown remote, return the error that names the remote and omit Git's `exit status 2`. Keep remote URLs out of errors because they can contain credentials.
 
-```
-main() → processArgs → GetURL(arg, ref, remote) → parseType → parsePath (→ stripLine) / getRemoteRef → parseRepository → Provider.{Commit,Path,Root}URL + Provider.lineAnchor
-```
+## Change providers or tests
 
-- The repo root is `gitw.Toplevel`, falling back to `gitw.AbsoluteGitDir` (bare repos, worktrees); don't drop the fallback.
-- `getRemoteRef` gets the URL of the `-R` remote (default remote when empty) + current ref via `gitw`; `parseRepository` parses host + repo itself (SCP syntax, URLs, absolute local paths → empty host).
-- SCP (`scpRegex`): `user@` is optional. Without a user, the path must contain `/`, not start with `//`, and not contain `@`, so `https://…`, `mailto:x` and `user:pw@host:…` fall through to `url.Parse`; opaque URLs error.
-- `arg` is `Root` if empty, `Commit` if 7–64 hex chars (unless a file by that name exists), else `Path`.
-- `parsePath` first splits a trailing `:line`/`:start-end` (`stripLine`), only if the literal arg doesn't exist on disk; dropped for directories.
-- A non-empty `--ref` replaces the current ref and skips `CurrentRef`. `Root` becomes `Path` with an empty path (the tree URL), and a `Commit` is an error.
-- Paths missing from disk (including under a file) are kept: `tree/<ref>/<path>`. Only paths outside the repo (and `.` at the root) silently give the ref's tree URL, with or without `--ref`.
-- Providers match by exact host: `defaultProviders` first, then `fromConfig()` (both via `Providers()`).
-- URL pattern: `{BaseURL}/{repo}[/{CommitPrefix|PathPrefix}/{ref/sha}[/{path}]]`, run through `escapePath` (`url.PathEscape`, unescape `/`, trim trailing `/`).
-- `lineAnchor(start, end)` uses `lineFormatRange` (`%d` verbs, from raw `%l` via `parseRawLineFormat`); falls back to single-verb `lineFormat` (dropping `end`) when `end` is 0 or `lineFormatRange` is absent.
-
-## CLI flags
-
-`processArgs` handles them; `--` makes later args positional.
-
-- Any new flag needs cases in `TestProcessArgs`; update the `usage` const, `man/git-open.1`, `README.md`, and `skills/git-open/SKILL.md` together.
-- `-r`/`--ref <ref>` (also `--ref=<ref>`) takes a value; an empty value, or one starting with `-`, is a missing-value error.
-- `-R`/`--remote <name>` (also `--remote=<name>`) takes a value, validated like `--ref`; an unknown remote is a `no such remote` error.
-- Value flags (`-r`, `-R`) share `optionValue` and are listed in the help/version pre-scan, which skips their value. A new value flag must be added to both, or `-x -v` prints the version. `-R -v` and `-R -- -h` are missing-value errors, not help or version.
-- `-n`/`--no-browser` (before or after the path) never opens the browser: it prints only the URL to stdout (a failed write exits 1).
-- `-h`/`--help` and `-v`/`--version` exit 0 and win over `-n` and other args before `--`. Git intercepts `git open --help` (man page), so `-h` is the in-binary path.
-- Unknown options and extra args print `error: <message>` + usage on stderr, exit 1 (`unknown option %q`, `too many arguments: %q`).
-
-## Hard constraints
-
-**Git operations:** use `gitw` (or `ldez/go-git-cmd-wrapper/v2` directly). In non-test code, never use `exec.Command("git", ...)`. `gitw` wraps `go-git-cmd-wrapper`; empty `path` → cwd.
-
-**Error handling:** `fmt.Errorf("context: %w", err)`. Explicit errors: `"local remotes are not supported"`, `"unable to find provider for: <host>"`, `"unable to parse remote url: unsupported format"` (never include the remote; it may carry `user:pw@`), `"no such remote: <name>"` (unwrapped on purpose; git's own error is just `exit status 2`).
-
-**Providers:** defaults are `github.com`, `gitlab.com`, `bitbucket.org`, `codeberg.org`, each with a `rawLineFormat` (fake `%l` verb) converted by `parseRawLineFormat`. Custom: `git config open.<https-url>.{commitprefix,pathprefix,lineformat}` (local wins over global). `commitprefix`/`pathprefix` are required and `BaseURL` must be `http`/`https` with a host, or the provider is skipped. `lineformat` is optional with zero to two `%l` verbs; a missing/invalid one drops only line anchors (stderr warning). `TestDefaultProviders` and `TestDefaultProvidersLineFormat` enforce this for defaults.
-
-## Testing
-
-- `TestGetURL` and `TestParsePath` (`open/open_test.go`) run against the real checked-out repo — don't move `open/` without updating them.
-- `TestGetURLErrors`, `TestGetURLBareRepo`, `TestGetURLWorktree`, `TestGetURLRemote` (and `gitw`'s `TestRemoteURL`) use hermetic temp repos.
-- `TestGetURLWindowsAbsolutePath` is Windows-only (drive-letter paths).
-- `TestParseRepository` is table-driven; add a case for any new remote format (its drive-path case is Windows-only).
-- `TestFromConfig`/`TestFromConfigLocal` isolate git config via `GIT_CONFIG_GLOBAL`.
-
-## Do not
-
-- Add logic to `main.go` beyond arg parsing, printing the URL, opening the browser, and error printing; keep URL generation in `open/`.
-- Add a default provider without cases in `TestCommitURL`, `TestPathURL`, `TestLineAnchor`, `TestRootURL`, `TestDefaultProvidersLineFormat` — for user-specific instances prefer `git config` over a hardcoded addition.
-- Hardcode path separators — use `filepath.ToSlash` when building URLs from filesystem paths.
+- Use Git configuration for user-specific providers. See [Providers in the README](README.md#providers).
+- For a new default provider, add cases in `TestCommitURL`, `TestPathURL`, `TestLineAnchor`, `TestRootURL`, and `TestDefaultProvidersLineFormat`.
+- Add new remote formats to `TestParseRepository`. If you move `open/`, update the checkout paths in `TestParsePath`.
+- Use `runGit` in test repos to disable commit signing. In tests that load provider configuration, set `GIT_CONFIG_GLOBAL` to a temporary file.

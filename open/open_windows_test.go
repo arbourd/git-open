@@ -20,7 +20,7 @@ func TestGetURLWindowsAbsolutePath(t *testing.T) {
 		t.Fatalf("unable to get absolute path: %v", err)
 	}
 
-	url, err := GetURL(abs+":3-10", "", "")
+	url, err := GetURL(abs+":3-10", Auto, "", "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
