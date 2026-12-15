@@ -1,92 +1,29 @@
 .TH GIT-OPEN 1 "2026-12-14" "git-open" "User Commands"
 .SH NAME
-git-open \- open a git repository, file, commit, pull request, or issue
+git-open \- open a Git repository, file, commit, pull request, or issue
 .SH SYNOPSIS
-.B git-open
-.RI [ options ]
-.RI [ path | commit | pr ]
+.B git\-open
+.RI [ <options> ]
+.RI [ <path> | <commit> | <pr> ]
 .SH DESCRIPTION
-.B git-open
-opens the current repository in the web browser. Select a target to open a
-file, folder, commit, pull request, or issue.
+.B git\-open
+opens the repository's main page when you give no target.
+Select a target to open a file, folder, commit, pull request, or issue.
 The host of the remote URL determines the provider.
 .PP
 A path that does not exist is still opened, so the URL may 404. A path outside
-the repository, or \fB\&.\fR at its root, opens the tree URL at the ref.
+the repository, or \fI\&.\fR at its root, opens the tree URL at the ref.
 .SH OPTIONS
-.TP
-.BI \-\-path " path"
-Open a file or folder. The path can include a line suffix.
-The
-.BI \-\-path= path
-form also works.
-.TP
-.BI \-\-commit " sha"
-Open a commit by hash. Use 7 to 64 lowercase hexadecimal characters.
-The
-.BI \-\-commit= sha
-form also works.
-.TP
-.BR \-\-pr ", " \-\-mr " " \fInumber\fR
-Open a pull request by number.
-.TP
-.BI \-\-issue " number"
-Open an issue by number.
-.PP
-Use one or more digits with no leading zero for these flags.
-A # prefix or URL returns an error.
-Separate the flag and value with a space or an equals sign.
-Pull request and issue targets work before the first commit and in bare
-repositories.
-.TP
-.BR \-r ", " \-\-ref " " \fIref\fR
-Select a branch, tag, or commit for a file or tree URL.
-Combining this option with a commit, pull request, or issue target returns
-an error. This includes a bare number that selects a pull request.
-To open a file at a commit, use
-.BR \-\-path " " \fIfile\fR " " \-r " " \fIsha\fR .
-Use the branch name on the remote, such as
-.BR main .
-git-open uses the ref as written. The
-.BI \-\-ref= ref
-form is also accepted.
-.TP
-.BR \-R ", " \-\-remote " " \fIname\fR
-Build the URL from the named remote instead of the default remote. The
-.BI \-\-remote= name
-form is also accepted. An unknown remote is an error. This option works with
-every target.
-.TP
-.BR \-n ", " \-\-no\-browser
-Print the URL to standard output instead of opening it in the browser.
-.TP
-.BR \-h ", " \-\-help
-Print usage information and exit. Git intercepts
-.B git open \-\-help
-to show this page, so use
-.B \-h
-for the usage text.
-.TP
-.BR \-v ", " \-\-version
-Print the version and exit.
-.TP
-.B \-\-
-End option parsing so an argument that begins with a dash can be used as a
-target. For example,
-.B git open \-\- \-odd\-file\-name
-opens the file named
-.BR \-odd\-file\-name .
-.SH ARGUMENTS
-By default, git-open opens the repository.
-To open something else, give a path, commit hash, or pull request number on
-its own, or use one of
+.RI [ <path> | <commit> | <pr> ]
+.RS 4
+Open a path, commit hash, or pull request number given on its own.
+To choose the target type, use
 .BR \-\-path ,
 .BR \-\-commit ,
 .BR \-\-pr ,
 or
 .BR \-\-issue .
-.PP
-For a value on its own, git-open uses the first match.
+For a value on its own, git\-open uses the first match.
 .IP \(bu 2
 Existing file or folder: open its path.
 .IP \(bu 2
@@ -98,37 +35,101 @@ Anything else: open it as a path.
 .PP
 Paths can be absolute or relative to the current directory.
 To open specific lines in a file, append
-.I :line
+.I :<line>
 or
-.IR :start\-end .
-If the full name exists locally, git-open uses that name.
-For a folder, git-open ignores the line suffix.
-.SH CONFIGURATION
-Providers other than github.com, gitlab.com, bitbucket.org and codeberg.org
-are added with git config. Local repository config takes precedence over global.
-The
-.I url
-must be an http or https URL with a host. A provider missing a required key is
-skipped.
-.TP
-.B open.<url>.commitprefix
-Path segment between the repository and a commit hash. Required.
-.TP
-.B open.<url>.pathprefix
-Path segment between the repository and a ref. Required.
-.TP
-.B open.<url>.prprefix
-Path segment between the repository and a pull request number. Optional.
-.TP
-.B open.<url>.issueprefix
-Path segment between the repository and an issue number. Optional.
+.IR :<start>\-<end> .
+If the full name exists locally, git\-open uses that name.
+For a folder, git\-open ignores the line suffix.
+.RE
 .PP
-A missing prefix causes an error only for its target type.
-Bare pull request numbers require
-.BR prprefix .
-The provider loads without warning about the missing prefix.
-.TP
-.B open.<url>.lineformat
+.BI \-\-path " <path>"
+.RS 4
+Open a file or folder. The path can include a line suffix.
+.RE
+.PP
+.BI \-\-commit " <sha>"
+.RS 4
+Open a commit by hash. Use 7 to 64 lowercase hexadecimal characters.
+.RE
+.PP
+.BR \-\-pr ", " \-\-mr " " \fI<number>\fR
+.RS 4
+Open a pull request by number. Use digits without a leading zero.
+This works before the first commit and in bare repositories.
+.RE
+.PP
+.BI \-\-issue " <number>"
+.RS 4
+Open an issue by number. Use digits without a leading zero.
+This works before the first commit and in bare repositories.
+.RE
+.PP
+.BR \-r ", " \-\-ref " " \fI<ref>\fR
+.RS 4
+Use the given branch, tag, or commit for a file or tree URL.
+To open a file at a commit, use
+.BR \-\-path " " \fI<file>\fR " " \-r " " \fI<sha>\fR .
+This option cannot be combined with a commit, pull request, or issue target.
+.RE
+.PP
+.BR \-R ", " \-\-remote " " \fI<name>\fR
+.RS 4
+Build the URL from the named remote instead of the default remote.
+An unknown remote is an error. This option works with every target.
+.RE
+.PP
+.BR \-n ", " \-\-no\-browser
+.RS 4
+Print the URL to standard output instead of opening it in the browser.
+.RE
+.PP
+.BR \-h ", " \-\-help
+.RS 4
+Print usage information and exit. Git intercepts
+.B git open \-\-help
+to show this page, so use
+.B \-h
+for the usage text.
+.RE
+.PP
+.BR \-v ", " \-\-version
+.RS 4
+Print the version and exit.
+.RE
+.PP
+.B \-\-
+.RS 4
+End option parsing. The target can begin with a dash. For example,
+.B git open \-\- \-odd\-file\-name
+opens the file named
+.IR \-odd\-file\-name .
+.RE
+.PP
+Separate a long option and its value with a space or an equals sign.
+Use a space with \fB\-r\fR and \fB\-R\fR.
+.SH CONFIGURATION
+.B open.\fI<url>\fB.commitprefix
+.RS 4
+Path segment between the repository and a commit hash. Required.
+.RE
+.PP
+.B open.\fI<url>\fB.pathprefix
+.RS 4
+Path segment between the repository and a ref. Required.
+.RE
+.PP
+.B open.\fI<url>\fB.prprefix
+.RS 4
+Path segment between the repository and a pull request number. Optional.
+.RE
+.PP
+.B open.\fI<url>\fB.issueprefix
+.RS 4
+Path segment between the repository and an issue number. Optional.
+.RE
+.PP
+.B open.\fI<url>\fB.lineformat
+.RS 4
 Line anchor template where
 .B %l
 is a line number. At most two
@@ -136,8 +137,16 @@ is a line number. At most two
 may be given, for the start and end lines. Optional. If it is missing or
 invalid, only line anchors are dropped, and a warning is printed to standard
 error.
+.RE
 .PP
-.RS
+Use
+.B git config
+to add providers for other hosts. Use an HTTP or HTTPS URL with a host.
+Local repository configuration takes precedence over global configuration.
+git\-open skips providers that lack a required key. A missing optional
+prefix causes an error only for its target type.
+.PP
+.RS 4
 .EX
 git config \-\-global open.https://git.example.com.commitprefix commit
 git config \-\-global open.https://git.example.com.pathprefix tree
@@ -147,8 +156,8 @@ git config \-\-global open.https://git.example.com.lineformat "L%l\-L%l"
 .EE
 .RE
 .SH EXIT STATUS
-Exits 0 on success, including \fB\-h\fR and \fB\-v\fR. Any error exits 1 and
-prints a line beginning
+Exits 0 on success, including \fB\-h\fR and \fB\-v\fR.
+Any error exits 1 and prints a line beginning
 .B error:
 to standard error.
 .SH EXAMPLES
