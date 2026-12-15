@@ -12,22 +12,25 @@ import (
 // Version is set via -ldflags at build time.
 var Version = "dev"
 
-const usage = `Usage: git-open [options] [path|commit]
+const usage = `Usage: git-open [options] [path|commit|pr]
 
-Open the repository, a file, folder, or commit in the browser.
+Open a repository, file, folder, commit, pull request, or issue in the browser.
 
 Arguments:
-  path|commit  A file, folder, or commit hash (default: repository root)
-               Files accept a :line or :start-end suffix
+  path|commit|pr  A file, folder, commit hash, or pull request number
+                  Files accept a :line or :start-end suffix
+                  The default is the repository root
 
 Options:
-      --path <path>    Open a file or folder (accepts :line or :start-end)
-      --commit <sha>   Open a commit by hash
-  -r, --ref <ref>      Open at a branch, tag, or commit instead of the current branch
-  -R, --remote <name>  Use the named remote instead of the default
-  -n, --no-browser     Print the URL instead of opening it
-  -h, --help           Show this help message
-  -v, --version        Show version`
+      --path <path>        Open a file or folder (accepts :line or :start-end)
+      --commit <sha>       Open a commit by hash
+      --pr, --mr <number>  Open a pull request by number
+      --issue <number>     Open an issue by number
+  -r, --ref <ref>          Open at a branch, tag, or commit instead of the current branch
+  -R, --remote <name>      Use the named remote instead of the default
+  -n, --no-browser         Print the URL instead of opening it
+  -h, --help               Show this help message
+  -v, --version            Show version`
 
 func main() {
 	opts, err := processArgs(os.Args[1:], os.Stdout)
@@ -79,7 +82,7 @@ func processArgs(args []string, stdout io.Writer) (options, error) {
 			break
 		}
 		switch a {
-		case "--path", "--commit", "-r", "--ref", "-R", "--remote":
+		case "--path", "--commit", "--pr", "--mr", "--issue", "-r", "--ref", "-R", "--remote":
 			// Skip the value so it cannot trigger help or version.
 			if i+1 < len(args) && args[i+1] != "--" {
 				i++
@@ -110,6 +113,16 @@ func processArgs(args []string, stdout io.Writer) (options, error) {
 			}
 		case name == "--commit":
 			target = open.Commit
+			if arg, err = optionValue(args, &i); err != nil {
+				return options{}, err
+			}
+		case name == "--pr" || name == "--mr":
+			target = open.PullRequest
+			if arg, err = optionValue(args, &i); err != nil {
+				return options{}, err
+			}
+		case name == "--issue":
+			target = open.Issue
 			if arg, err = optionValue(args, &i); err != nil {
 				return options{}, err
 			}

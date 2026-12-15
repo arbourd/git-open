@@ -61,7 +61,7 @@ func TestGetURL(t *testing.T) {
 	if err := os.Mkdir(pkgDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"open_test.go", "abcdef1"} {
+	for _, name := range []string{"open_test.go", "abcdef1", "212"} {
 		if err := os.WriteFile(filepath.Join(pkgDir, name), nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -108,6 +108,20 @@ func TestGetURL(t *testing.T) {
 		"file": {
 			arg:         "open_test.go",
 			expectedURL: "https://github.com/arbourd/git-open/tree/%s/open/open_test.go",
+		},
+		"existing numbered file": {
+			arg:         "212",
+			expectedURL: "https://github.com/arbourd/git-open/tree/%s/open/212",
+		},
+		"bare number": {
+			arg:         "1",
+			expectedURL: "https://github.com/arbourd/git-open/pull/1",
+		},
+		"forced missing numbered path with a ref": {
+			arg:         "42",
+			target:      Path,
+			ref:         "v1.0.0",
+			expectedURL: "https://github.com/arbourd/git-open/tree/v1.0.0/open/42",
 		},
 		"forced path with missing hex name": {
 			arg:         "cafe123",
@@ -179,8 +193,10 @@ func TestGetURLNoCommits(t *testing.T) {
 		target Type
 		want   string
 	}{
-		"root":   {"", Auto, "https://github.com/example/repo"},
-		"commit": {"7605d91", Commit, "https://github.com/example/repo/commit/7605d91"},
+		"root":         {"", Auto, "https://github.com/example/repo"},
+		"commit":       {"7605d91", Commit, "https://github.com/example/repo/commit/7605d91"},
+		"pull request": {"1", PullRequest, "https://github.com/example/repo/pull/1"},
+		"issue":        {"1", Issue, "https://github.com/example/repo/issues/1"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := GetURL(c.arg, c.target, "", "")
@@ -189,6 +205,63 @@ func TestGetURLNoCommits(t *testing.T) {
 			}
 			if got != c.want {
 				t.Fatalf("got %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestGetURLNumberedTargets(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(dir, ".gitconfig"))
+	runGit(t, dir, "init", "--bare")
+	runGit(t, dir, "remote", "add", "fork", "https://gitlab.com/group/project.git")
+	if err := os.WriteFile(filepath.Join(dir, "212"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+
+	for name, c := range map[string]struct {
+		arg     string
+		target  Type
+		ref     string
+		wantURL string
+		wantErr string
+	}{
+		"explicit pull request takes priority over a path": {
+			arg: "212", target: PullRequest, wantURL: "https://gitlab.com/group/project/-/merge_requests/212",
+		},
+		"explicit issue takes priority over a path": {
+			arg: "212", target: Issue, wantURL: "https://gitlab.com/group/project/-/issues/212",
+		},
+		"pull request with leading zero": {
+			arg: "042", target: PullRequest, wantErr: `invalid pull request number: "042"`,
+		},
+		"issue with hash prefix": {
+			arg: "#42", target: Issue, wantErr: `invalid issue number: "#42"`,
+		},
+		"issue with empty value": {
+			target: Issue, wantErr: `invalid issue number: ""`,
+		},
+		"bare number with ref": {
+			arg: "999999", target: Auto, ref: "main", wantErr: "a ref cannot be combined with a pull request",
+		},
+		"pull request with ref": {
+			arg: "42", target: PullRequest, ref: "main", wantErr: "a ref cannot be combined with a pull request",
+		},
+		"issue with ref": {
+			arg: "42", target: Issue, ref: "main", wantErr: "a ref cannot be combined with an issue",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := GetURL(c.arg, c.target, c.ref, "fork")
+			if c.wantErr != "" {
+				if err == nil || err.Error() != c.wantErr {
+					t.Fatalf("got error %v, want %q", err, c.wantErr)
+				}
+				return
+			}
+			if err != nil || got != c.wantURL {
+				t.Fatalf("got %q, %v; want %q", got, err, c.wantURL)
 			}
 		})
 	}
@@ -534,9 +607,13 @@ func TestParseType(t *testing.T) {
 			expectedType: Commit,
 		},
 		"too short commit sha": {
-			arg:          "76",
+			arg:          "7a",
 			expectedType: Path,
 		},
+		"six digit number":         {arg: "999999", expectedType: PullRequest},
+		"seven digit number":       {arg: "1000000", expectedType: Commit},
+		"zero":                     {arg: "0", expectedType: Path},
+		"number with leading zero": {arg: "042", expectedType: Path},
 		"commit sha as a folder": {
 			arg:          "7605d91/example.txt",
 			expectedType: Path,
@@ -558,6 +635,25 @@ func TestParseType(t *testing.T) {
 				t.Fatalf("unexpected type:\n\t(GOT): %#v\n\t(WNT): %#v", rtype, c.expectedType)
 			}
 		})
+	}
+}
+
+func TestParseTypeStatError(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs Unix permissions as a non-root user")
+	}
+	t.Chdir(t.TempDir())
+	// Stat through an unsearchable folder fails with a permission error.
+	if err := os.Mkdir("locked", 0); err != nil {
+		t.Fatal(err)
+	}
+
+	const arg = "212"
+	if err := os.Symlink(filepath.Join("locked", "file"), arg); err != nil {
+		t.Fatal(err)
+	}
+	if got := parseType(arg); got != Path {
+		t.Errorf("parseType(%q) = %#v, want Path", arg, got)
 	}
 }
 

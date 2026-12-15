@@ -562,3 +562,82 @@ func TestValidateLineFormat(t *testing.T) {
 		})
 	}
 }
+
+func TestPullRequestURL(t *testing.T) {
+	cases := map[string]string{
+		"https://github.com":    "https://github.com/arbourd/git-open/pull/212",
+		"https://gitlab.com":    "https://gitlab.com/arbourd/git-open/-/merge_requests/212",
+		"https://bitbucket.org": "https://bitbucket.org/arbourd/git-open/pull-requests/212",
+		"https://codeberg.org":  "https://codeberg.org/arbourd/git-open/pulls/212",
+	}
+	for _, p := range defaultProviders {
+		t.Run(p.BaseURL(), func(t *testing.T) {
+			got, err := p.PullRequestURL(repo, "212")
+			if want := cases[p.BaseURL()]; err != nil || got != want {
+				t.Fatalf("got %q, %v; want %q", got, err, want)
+			}
+		})
+	}
+}
+
+func TestIssueURL(t *testing.T) {
+	cases := map[string]string{
+		"https://github.com":    "https://github.com/arbourd/git-open/issues/212",
+		"https://gitlab.com":    "https://gitlab.com/arbourd/git-open/-/issues/212",
+		"https://bitbucket.org": "https://bitbucket.org/arbourd/git-open/issues/212",
+		"https://codeberg.org":  "https://codeberg.org/arbourd/git-open/issues/212",
+	}
+	for _, p := range defaultProviders {
+		t.Run(p.BaseURL(), func(t *testing.T) {
+			got, err := p.IssueURL(repo, "212")
+			if want := cases[p.BaseURL()]; err != nil || got != want {
+				t.Fatalf("got %q, %v; want %q", got, err, want)
+			}
+		})
+	}
+}
+
+func TestFromConfigNumberedURLs(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(dir, ".gitconfig"))
+	runGit(t, dir, "init")
+	t.Chdir(dir)
+
+	const base = "https://git.example.dev"
+	for key, value := range map[string]string{
+		"commitprefix": "commit",
+		"pathprefix":   "tree",
+		"lineformat":   "L%l-L%l",
+	} {
+		runGit(t, dir, "config", "open."+base+"."+key, value)
+	}
+
+	for _, tc := range []struct {
+		key, prefix string
+		build       func(Provider, string, string) (string, error)
+	}{
+		{"prprefix", "reviews", Provider.PullRequestURL},
+		{"issueprefix", "tickets", Provider.IssueURL},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			providers := fromConfig()
+			if len(providers) != 1 {
+				t.Fatalf("got %d providers, want 1", len(providers))
+			}
+			_, err := tc.build(providers[0], repo, "212")
+			if want := "provider \"" + base + "\" has no " + tc.key; err == nil || err.Error() != want {
+				t.Fatalf("got %v, want %q", err, want)
+			}
+
+			runGit(t, dir, "config", "open."+base+"."+tc.key, tc.prefix)
+			providers = fromConfig()
+			if len(providers) != 1 {
+				t.Fatalf("got %d providers, want 1", len(providers))
+			}
+			got, err := tc.build(providers[0], repo, "212")
+			if want := base + "/" + repo + "/" + tc.prefix + "/212"; err != nil || got != want {
+				t.Fatalf("got %q, %v; want %q", got, err, want)
+			}
+		})
+	}
+}

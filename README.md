@@ -19,80 +19,35 @@ $ go install github.com/arbourd/git-open@latest
 ## Usage
 
 ```console
-$ git open [options] [path|commit]
+$ git open [options] [path|commit|pr]
 ```
 
-Use paths, commit hashes, refs, and remote names from your repository.
+Run `git open` from a Git repository to open it in your browser.
 
 ```console
-# Open the repository root
 $ git open
-
-# Open a file or folder
-$ git open main.go
-
-# Open a line or range of lines
-$ git open main.go:42
 $ git open main.go:42-50
-
-# Open a commit
 $ git open 7605d91
-
-# Open a file or commit by flag
-$ git open --path main.go
-$ git open --commit 7605d91
-
-# Use a named remote
-$ git open main.go -R fork
-
-# Open a repository in another directory
-$ git -C ~/src/my-repo open
+$ git open --pr 212
+$ git open --issue 212
+$ git open -n --path main.go
+https://github.com/arbourd/git-open/tree/main/main.go
 ```
 
 ### Options
 
-Accepts one optional target.
-
-| Option                  | Description                                             |
-| ----------------------- | ------------------------------------------------------- |
-| `--path <path>`         | Open a file or folder (accepts `:line` or `:start-end`) |
-| `--commit <sha>`        | Open a commit by hash (7 to 64 lowercase hex digits)    |
-| `-r`, `--ref <ref>`     | Open at a branch, tag, or commit                        |
-| `-R`, `--remote <name>` | Use the named remote instead of the default             |
-| `-n`, `--no-browser`    | Print the URL instead of opening the browser            |
-| `-h`, `--help`          | Show usage                                              |
-| `-v`, `--version`       | Show the version                                        |
-| `--`                    | End option parsing                                      |
-
-`--no-browser` prints only the URL to standard output. These examples use the
-GitHub remote for git-open and the `main` branch.
-
-```console
-$ git open --path main.go -n
-https://github.com/arbourd/git-open/tree/main/main.go
-$ git open --no-browser --commit 7605d91
-https://github.com/arbourd/git-open/commit/7605d91
-```
-
-Use `--ref` with a path or on its own. A commit target cannot be combined with `--ref`.
-
-```console
-$ git open --path main.go --ref 7605d91
-$ git open --ref v1.0.0
-```
-
-`--remote=<name>` also works. An unknown remote is an error.
-
-```console
-$ git open main.go --remote fork
-$ git open --ref v1.0.0 --remote upstream
-```
-
-Use `--` to open a path that starts with a dash.
-
-```console
-$ git open -- -odd-file-name
-```
+| Option                         | Description                                             |
+| ------------------------------ | ------------------------------------------------------- |
+| `--path <path>`                | Open a file or folder. Add `:line` or `:start-end`.     |
+| `--commit <sha>`               | Open a commit by hash.                                  |
+| `--pr <number>` (`--mr` alias) | Open a pull request by number.                          |
+| `--issue <number>`             | Open an issue by number.                                |
+| `-r`, `--ref <ref>`            | Choose a branch, tag, or commit for a file or tree.     |
+| `-R`, `--remote <name>`        | Use a named remote.                                     |
+| `-n`, `--no-browser`           | Print the URL without opening a browser.                |
+| `-h`, `--help`                 | Show usage.                                             |
+| `-v`, `--version`              | Show the version.                                       |
+| `--`                           | End option parsing, as in `git open -- -odd-file-name`. |
 
 ### Providers
 
@@ -100,12 +55,12 @@ $ git open -- -odd-file-name
 
 These hosts work without extra configuration.
 
-| Provider  | URL                     | Commit prefix | Path prefix | Line format   |
-| --------- | ----------------------- | ------------- | ----------- | ------------- |
-| GitHub    | `https://github.com`    | `commit`      | `tree`      | `L%l-L%l`     |
-| GitLab    | `https://gitlab.com`    | `-/commit`    | `-/tree`    | `L%l-%l`      |
-| Bitbucket | `https://bitbucket.org` | `commits`     | `src`       | `lines-%l:%l` |
-| Codeberg  | `https://codeberg.org`  | `commit`      | `tree`      | `L%l-L%l`     |
+| Provider  | URL                     | Commit prefix | Path prefix | Line format   | Pull request prefix | Issue prefix |
+| --------- | ----------------------- | ------------- | ----------- | ------------- | ------------------- | ------------ |
+| GitHub    | `https://github.com`    | `commit`      | `tree`      | `L%l-L%l`     | `pull`              | `issues`     |
+| GitLab    | `https://gitlab.com`    | `-/commit`    | `-/tree`    | `L%l-%l`      | `-/merge_requests`  | `-/issues`   |
+| Bitbucket | `https://bitbucket.org` | `commits`     | `src`       | `lines-%l:%l` | `pull-requests`     | `issues`     |
+| Codeberg  | `https://codeberg.org`  | `commit`      | `tree`      | `L%l-L%l`     | `pulls`             | `issues`     |
 
 #### Custom providers
 
@@ -116,13 +71,19 @@ Use an HTTP or HTTPS base URL with a host. Set both `commitprefix` and `pathpref
 [open "https://git.mydomain.dev"]
     commitprefix = commit
     pathprefix = tree
+    prprefix = pulls
+    issueprefix = issues
     lineformat = L%l-L%l
 ```
 
-| Setting | Value in this example | Resulting URL |
-| --- | --- | --- |
-| `commitprefix` | `commit` | `https://git.mydomain.dev/<repo>/commit/<sha>` |
-| `pathprefix` | `tree` | `https://git.mydomain.dev/<repo>/tree/<ref>/<path>` |
+| Setting        | Value in this example | Resulting URL                                       |
+| -------------- | --------------------- | --------------------------------------------------- |
+| `commitprefix` | `commit`              | `https://git.mydomain.dev/<repo>/commit/<sha>`      |
+| `pathprefix`   | `tree`                | `https://git.mydomain.dev/<repo>/tree/<ref>/<path>` |
+| `prprefix`     | `pulls`               | `https://git.mydomain.dev/<repo>/pulls/<number>`    |
+| `issueprefix`  | `issues`              | `https://git.mydomain.dev/<repo>/issues/<number>`   |
+
+Set `prprefix` or `issueprefix` to enable the corresponding target. If its prefix is missing, that target returns an error. The provider still supports paths and commits, and the missing prefix produces no warning when the provider loads.
 
 Set `lineformat` if your provider can link to lines in a file. With `L%l-L%l`,
 git-open adds these suffixes to the file URL.
@@ -144,6 +105,8 @@ You can also add the same example to your global Git configuration with these co
 ```console
 $ git config --global open.https://git.mydomain.dev.commitprefix commit
 $ git config --global open.https://git.mydomain.dev.pathprefix tree
+$ git config --global open.https://git.mydomain.dev.prprefix pulls
+$ git config --global open.https://git.mydomain.dev.issueprefix issues
 $ git config --global open.https://git.mydomain.dev.lineformat "L%l-L%l"
 ```
 
