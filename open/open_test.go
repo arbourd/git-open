@@ -30,6 +30,20 @@ func runGit(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
+func TestInBrowserRejectsUnsupportedURLs(t *testing.T) {
+	// Keep the opener unavailable even if URL validation regresses.
+	dir := t.TempDir()
+	t.Chdir(dir)
+	t.Setenv("PATH", dir)
+
+	const wantErr = "only http and https URLs with a host can be opened"
+	for _, rawURL := range []string{"file:///etc/passwd", "javascript:alert(1)", "http:///path", "http://:80"} {
+		if err := InBrowser(rawURL); err == nil || err.Error() != wantErr {
+			t.Errorf("InBrowser(%q) returned %v, want %q", rawURL, err, wantErr)
+		}
+	}
+}
+
 func TestGetURL(t *testing.T) {
 	homedir, err := os.UserHomeDir()
 	if err != nil {

@@ -157,7 +157,7 @@ func fromConfig() []Provider {
 		var skip bool
 
 		u, err := url.Parse(k)
-		if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		if err != nil || !isWebURL(u) {
 			fmt.Fprintf(os.Stderr, "warning: invalid provider URL in git config: %q, skipping provider\n", k)
 			skip = true
 		}
