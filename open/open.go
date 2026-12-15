@@ -33,17 +33,28 @@ const (
 	Root
 )
 
-// InBrowser starts the platform's default URL opener.
-func InBrowser(url string) error {
+// isWebURL reports whether u uses HTTP or HTTPS and has a host name.
+func isWebURL(u *url.URL) bool {
+	return u.Hostname() != "" && (u.Scheme == "http" || u.Scheme == "https")
+}
+
+// InBrowser starts the platform's default URL opener for an HTTP or HTTPS URL.
+func InBrowser(rawURL string) error {
+	u, err := url.Parse(rawURL)
+	if err != nil || !isWebURL(u) {
+		return errors.New("only http and https URLs with a host can be opened")
+	}
+
 	var cmd *exec.Cmd
 
 	switch runtime.GOOS {
 	case "darwin":
-		cmd = exec.Command("open", "--", url)
+		cmd = exec.Command("open", "--", rawURL)
 	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+		// rundll32 accepts other protocols, so the scheme check limits it to web URLs.
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", rawURL)
 	default:
-		cmd = exec.Command("xdg-open", "--", url)
+		cmd = exec.Command("xdg-open", "--", rawURL)
 	}
 
 	return cmd.Start()
@@ -83,12 +94,12 @@ func GetURL(arg string, t Type, ref, remote string) (string, error) {
 
 	remoteURL, err := gitw.RemoteURL(gitroot, remote)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("unable to read remote url: %w", err)
 	}
 	// Root and commit URLs need no branch, so they work before the first commit.
 	if t == Path && ref == "" {
 		if ref, err = gitw.CurrentRef(gitroot); err != nil {
-			return "", err
+			return "", fmt.Errorf("unable to read current branch: %w", err)
 		}
 	}
 

@@ -13,7 +13,7 @@
 
 ## From arguments to a URL
 
-`processArgs` passes the target text, target type, ref, and remote name to `GetURL`. `GetURL` resolves the target against the local repository and asks the matching provider to build the URL. The CLI then prints or opens it.
+`processArgs` passes the target text, target type, ref, and remote name to `GetURL`. `GetURL` resolves the target against the local repository and asks the matching provider to build the URL. The CLI then prints or opens it. `InBrowser` requires an HTTP or HTTPS URL with a host name before it starts the opener.
 
 ### Argument parsing
 

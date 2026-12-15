@@ -316,6 +316,14 @@ func TestFromConfig(t *testing.T) {
 			},
 			expectedProviders: []Provider{},
 		},
+		"web URL with a port but no host name": {
+			config: []string{
+				"open.http://:80.commitprefix commit",
+				"open.http://:80.pathprefix tree",
+				"open.http://:80.lineformat L%l-L%l",
+			},
+			expectedProviders: []Provider{},
+		},
 		"non-web scheme": {
 			config: []string{
 				"open.ssh://git.example.dev.commitprefix commit",
