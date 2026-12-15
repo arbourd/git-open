@@ -16,6 +16,8 @@ var defaultProviders = []Provider{
 		baseURL:      "https://github.com",
 		commitPrefix: "commit",
 		pathPrefix:   "tree",
+		prPrefix:     "pull",
+		issuePrefix:  "issues",
 
 		rawLineFormat:   "L%l-L%l",
 		lineFormat:      "#L%d",
@@ -25,6 +27,8 @@ var defaultProviders = []Provider{
 		baseURL:      "https://gitlab.com",
 		commitPrefix: "-/commit",
 		pathPrefix:   "-/tree",
+		prPrefix:     "-/merge_requests",
+		issuePrefix:  "-/issues",
 
 		rawLineFormat:   "L%l-%l",
 		lineFormat:      "#L%d",
@@ -34,6 +38,8 @@ var defaultProviders = []Provider{
 		baseURL:      "https://bitbucket.org",
 		commitPrefix: "commits",
 		pathPrefix:   "src",
+		prPrefix:     "pull-requests",
+		issuePrefix:  "issues",
 
 		rawLineFormat:   "lines-%l:%l",
 		lineFormat:      "#lines-%d",
@@ -43,6 +49,8 @@ var defaultProviders = []Provider{
 		baseURL:      "https://codeberg.org",
 		commitPrefix: "commit",
 		pathPrefix:   "tree",
+		prPrefix:     "pulls",
+		issuePrefix:  "issues",
 
 		rawLineFormat:   "L%l-L%l",
 		lineFormat:      "#L%d",
@@ -59,6 +67,8 @@ type Provider struct {
 	baseURL      string
 	commitPrefix string
 	pathPrefix   string
+	prPrefix     string
+	issuePrefix  string
 
 	rawLineFormat   string
 	lineFormat      string
@@ -73,6 +83,22 @@ func (p Provider) BaseURL() string {
 // CommitURL returns the URL for commitSHA in repo.
 func (p Provider) CommitURL(repo, commitSHA string) string {
 	return escapePath(strings.Join([]string{p.baseURL, repo, p.commitPrefix, commitSHA}, "/"))
+}
+
+// PullRequestURL returns the URL for pull request n in repo.
+func (p Provider) PullRequestURL(repo, n string) (string, error) {
+	if p.prPrefix == "" {
+		return "", fmt.Errorf("provider %q has no prprefix", p.baseURL)
+	}
+	return escapePath(strings.Join([]string{p.baseURL, repo, p.prPrefix, n}, "/")), nil
+}
+
+// IssueURL returns the URL for issue n in repo.
+func (p Provider) IssueURL(repo, n string) (string, error) {
+	if p.issuePrefix == "" {
+		return "", fmt.Errorf("provider %q has no issueprefix", p.baseURL)
+	}
+	return escapePath(strings.Join([]string{p.baseURL, repo, p.issuePrefix, n}, "/")), nil
 }
 
 // PathURL returns the URL for path at ref, with a line anchor when supported.
@@ -107,6 +133,8 @@ const getRegex = `^open\..*(prefix|format)$`
 //	[open "https://git.mydomain.dev"]
 //	  commitprefix = commit
 //	  pathprefix = tree
+//	  prprefix = pulls
+//	  issueprefix = issues
 //	  lineformat = L%l-L%l
 func fromConfig() []Provider {
 	providers := []Provider{}
@@ -148,6 +176,10 @@ func fromConfig() []Provider {
 			entry.commitPrefix = value
 		case "pathprefix":
 			entry.pathPrefix = value
+		case "prprefix":
+			entry.prPrefix = value
+		case "issueprefix":
+			entry.issuePrefix = value
 		case "lineformat":
 			entry.rawLineFormat = value
 		}

@@ -19,44 +19,25 @@
 
 The first pass handles help and version before ordinary validation. It stops at `--` and skips flag values so a value such as `-v` cannot trigger version output.
 
-The second pass treats everything after `--` as positional. It counts the positional argument, `--path`, and `--commit` as targets and accepts at most one. It reads a flag's value before counting the target, so a missing value takes precedence over a second target.
+The second pass treats everything after `--` as positional. It counts the positional argument, `--path`, `--commit`, `--pr`, and `--issue` as targets and accepts at most one. It reads a flag's value before counting the target, so a missing value takes precedence over a second target.
 
 ### Target selection
 
 `GetURL` starts at the working tree root. The Git directory serves as the fallback because a bare repository has no working tree.
 
-```mermaid
-flowchart TD
-    Input{"How was the target supplied?"}
-    Input -->|"--path"| Path["Path"]
-    Input -->|"--commit"| Valid{"7 to 64 lowercase hex characters?"}
-    Input -->|"Positional or omitted"| Empty{"Empty argument?"}
+| Input | Target | With `--ref` (`-r`) |
+| --- | --- | --- |
+| No target | `Root` | Open the tree at the requested ref |
+| `--path` or a positional path | `Path` | Open the path at the requested ref |
+| `--commit` or an inferred commit hash | `Commit` | Error |
+| `--pr`, `--mr`, or an inferred pull request number | `PullRequest` | Error |
+| `--issue` | `Issue` | Error |
 
-    Valid -->|"Yes"| Commit["Commit"]
-    Valid -->|"No"| Invalid["Invalid commit"]
-    Empty -->|"Yes"| Root["Root"]
-    Empty -->|"No"| Hex{"7 to 64 lowercase hex characters?"}
-    Hex -->|"No"| Path
-    Hex -->|"Yes"| Exists{"Does the name exist on disk?"}
-    Exists -->|"Yes"| Path
-    Exists -->|"No"| Commit
+For positional arguments, one to six digits without a leading zero can select a pull request. A string of 7 to 64 lowercase hex characters can select a commit. The CLI infers either target only when the filesystem reports that the path does not exist. If the path exists or the lookup fails for another reason, the CLI treats the argument as a path. All other nonempty positional arguments select a path.
 
-    Root --> RootRef{"-r supplied?"}
-    RootRef -->|"No"| Landing["Repository landing page"]
-    RootRef -->|"Yes"| Tree["Tree at the requested ref"]
+`--commit` requires 7 to 64 lowercase hex characters. `--pr`, `--mr`, and `--issue` require one or more digits without a leading zero.
 
-    Path --> PathRef{"-r supplied?"}
-    PathRef -->|"Yes"| Requested["Resolve the path at the requested ref"]
-    PathRef -->|"No"| Current["Resolve the path at the current ref"]
-
-    Commit --> CommitRef{"-r supplied?"}
-    CommitRef -->|"Yes"| Conflict["Ref and commit conflict"]
-    CommitRef -->|"No"| Page["Commit page"]
-```
-
-For the positional or omitted target, `Auto` calls `parseType` to choose the type. A `Root` target with `-r` becomes `Path` with an empty path.
-
-For a `Path` target without `-r`, `gitw.CurrentRef` reads the current branch or, if HEAD is detached, the full commit hash. To open a file as it was at a commit, use `--path <file> -r <sha>`.
+Without `--ref`, a path uses the current branch or the full commit hash if HEAD is detached. All other targets need no current ref.
 
 ### Path resolution
 
@@ -66,9 +47,9 @@ For a `Path` target without `-r`, `gitw.CurrentRef` reads the current branch or,
 
 ## External integrations
 
-`gitw.RemoteURL` reads the remote named by `-R` or uses Git's default. `parseRepository` extracts the host and repository path from URL and SCP-style remotes. URL generation stops for remotes with no host.
+`gitw.RemoteURL` reads the remote named by `--remote` or uses Git's default. `parseRepository` extracts the host and repository path from URL and SCP-style remotes. URL generation stops for remotes with no host.
 
-`GetURL` takes the first exact host match. It checks built-in providers for GitHub, GitLab, Bitbucket, and Codeberg before custom providers from `git config`. Each provider builds `{BaseURL}/{repo}[/{CommitPrefix|PathPrefix}/{ref/sha}[/{path}]]`. If the provider supports single lines only, a range links to its first line. The browser makes the request to the provider.
+`GetURL` takes the first exact host match. It checks built-in providers for GitHub, GitLab, Bitbucket, and Codeberg before custom providers from `git config`. Each provider builds a URL from its base URL and the repository path. For `PullRequest` and `Issue`, `GetURL` calls `PullRequestURL` or `IssueURL`. These methods append the target prefix and number, or return an error if the prefix is missing. If the provider supports single lines only, a range links to its first line. The browser makes the request to the provider.
 
 ### Credentials
 
@@ -82,7 +63,7 @@ Generated URLs omit credentials from the Git remote. If the remote URL is malfor
 
 | Term | Meaning |
 | --- | --- |
-| Target | The repository, path, or commit to open. |
+| Target | The repository, path, commit, pull request, or issue to open. |
 | Ref | The branch, tag, or commit that selects a version of the tree. |
 | Provider | The rules for building web URLs for a Git host. |
 | `Auto` | The target type that asks `GetURL` to infer the destination. |

@@ -31,6 +31,12 @@ const (
 
 	// Root points to the repository's landing page.
 	Root
+
+	// PullRequest points to a pull request or merge request.
+	PullRequest
+
+	// Issue points to an issue.
+	Issue
 )
 
 // isWebURL reports whether u uses HTTP or HTTPS and has a host name.
@@ -63,7 +69,7 @@ func InBrowser(rawURL string) error {
 // GetURL builds a browser URL for arg in the current repository.
 // Auto infers the target type from arg. An empty remote uses Git's default.
 // A non-empty ref selects a branch, tag, or commit for a path or tree.
-// Commit targets require an empty ref.
+// Commit, pull request, and issue targets require an empty ref.
 func GetURL(arg string, t Type, ref, remote string) (string, error) {
 	gitroot, err := gitw.Toplevel(".")
 	if err != nil {
@@ -79,11 +85,20 @@ func GetURL(arg string, t Type, ref, remote string) (string, error) {
 		t = parseType(arg)
 	case t == Commit && !commitSHARegex.MatchString(arg):
 		return "", fmt.Errorf("invalid commit: %q", arg)
-	}
-	if ref != "" && t == Commit {
-		return "", errors.New("a ref cannot be combined with a commit")
+	case t == PullRequest && !targetNumberRegex.MatchString(arg):
+		return "", fmt.Errorf("invalid pull request number: %q", arg)
+	case t == Issue && !targetNumberRegex.MatchString(arg):
+		return "", fmt.Errorf("invalid issue number: %q", arg)
 	}
 	if ref != "" {
+		switch t {
+		case Commit:
+			return "", errors.New("a ref cannot be combined with a commit")
+		case PullRequest:
+			return "", errors.New("a ref cannot be combined with a pull request")
+		case Issue:
+			return "", errors.New("a ref cannot be combined with an issue")
+		}
 		// An empty path selects the tree for the requested ref.
 		t = Path
 	}
@@ -96,7 +111,8 @@ func GetURL(arg string, t Type, ref, remote string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("unable to read remote url: %w", err)
 	}
-	// Root and commit URLs need no branch, so they work before the first commit.
+	// Without an explicit ref, path URLs use the current branch to select a tree.
+	// Other targets work before the first commit because their URLs need no current ref.
 	if t == Path && ref == "" {
 		if ref, err = gitw.CurrentRef(gitroot); err != nil {
 			return "", fmt.Errorf("unable to read current branch: %w", err)
@@ -129,17 +145,19 @@ func GetURL(arg string, t Type, ref, remote string) (string, error) {
 		return "", fmt.Errorf("unable to find provider for: \"%s\"", host)
 	}
 
-	var openURL string
 	switch t {
 	case Commit:
-		openURL = p.CommitURL(repo, arg)
+		return p.CommitURL(repo, arg), nil
 	case Path:
-		openURL = p.PathURL(repo, ref, arg, lstart, lend)
+		return p.PathURL(repo, ref, arg, lstart, lend), nil
 	case Root:
-		openURL = p.RootURL(repo)
+		return p.RootURL(repo), nil
+	case PullRequest:
+		return p.PullRequestURL(repo, arg)
+	case Issue:
+		return p.IssueURL(repo, arg)
 	}
-
-	return openURL, nil
+	return "", fmt.Errorf("unknown target type: %d", t)
 }
 
 // parsePath returns a path relative to gitroot and any requested line numbers.
@@ -250,6 +268,11 @@ func stripLine(arg string) (path string, start int, end int) {
 	return path, start, end
 }
 
+// maxBareNumberDigits keeps bare numbers below the 7-character commit hash minimum.
+const maxBareNumberDigits = 6
+
+var targetNumberRegex = regexp.MustCompile(`^[1-9][0-9]*$`)
+
 var commitSHARegex = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 
 func parseType(arg string) Type {
@@ -257,11 +280,17 @@ func parseType(arg string) Type {
 		return Root
 	}
 
-	if !commitSHARegex.MatchString(arg) {
+	var target Type
+	switch {
+	case len(arg) <= maxBareNumberDigits && targetNumberRegex.MatchString(arg):
+		target = PullRequest
+	case commitSHARegex.MatchString(arg):
+		target = Commit
+	default:
 		return Path
 	}
-	if _, err := os.Stat(arg); err == nil {
+	if _, err := os.Stat(arg); !errors.Is(err, os.ErrNotExist) {
 		return Path
 	}
-	return Commit
+	return target
 }
