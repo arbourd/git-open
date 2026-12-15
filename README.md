@@ -4,65 +4,61 @@
 
 ## Installation
 
+Requires Git 2.13 or newer.
+
 Install with Homebrew.
 
-```console
-$ brew install arbourd/tap/git-open
+```sh
+brew install arbourd/tap/git-open
 ```
 
 Or install with Go.
 
-```console
-$ go install github.com/arbourd/git-open@latest
+```sh
+go install github.com/arbourd/git-open@latest
 ```
 
 ## Usage
 
-```console
-$ git open [options] [path|commit|pr]
+Run these commands from a Git repository.
+
+### Open the repository
+
+```sh
+git open
 ```
 
-Run `git open` from a Git repository to open it in your browser.
+### Open the upstream repository
 
-```console
-$ git open
-$ git open main.go:42-50
-$ git open 7605d91
-$ git open --pr 212
-$ git open --issue 212
-$ git open -n --path main.go
-https://github.com/arbourd/git-open/tree/main/main.go
+From a fork with a remote named `upstream`, run the following command.
+
+```sh
+git open --remote upstream
 ```
 
-### Options
+### Open a file or commit
 
-| Option                         | Description                                             |
-| ------------------------------ | ------------------------------------------------------- |
-| `--path <path>`                | Open a file or folder. Add `:line` or `:start-end`.     |
-| `--commit <sha>`               | Open a commit by hash.                                  |
-| `--pr <number>` (`--mr` alias) | Open a pull request by number.                          |
-| `--issue <number>`             | Open an issue by number.                                |
-| `-r`, `--ref <ref>`            | Choose a branch, tag, or commit for a file or tree.     |
-| `-R`, `--remote <name>`        | Use a named remote.                                     |
-| `-n`, `--no-browser`           | Print the URL without opening a browser.                |
-| `-h`, `--help`                 | Show usage.                                             |
-| `-v`, `--version`              | Show the version.                                       |
-| `--`                           | End option parsing, as in `git open -- -odd-file-name`. |
+```sh
+git open main.go:42-50
+git open --commit 7605d91
+```
 
-### Providers
+### Open a pull request or issue
 
-#### Built-in providers
+```sh
+git open --pr 212
+git open --issue 212
+```
 
-These hosts work without extra configuration.
+### Print a URL
 
-| Provider  | URL                     | Commit prefix | Path prefix | Line format   | Pull request prefix | Issue prefix |
-| --------- | ----------------------- | ------------- | ----------- | ------------- | ------------------- | ------------ |
-| GitHub    | `https://github.com`    | `commit`      | `tree`      | `L%l-L%l`     | `pull`              | `issues`     |
-| GitLab    | `https://gitlab.com`    | `-/commit`    | `-/tree`    | `L%l-%l`      | `-/merge_requests`  | `-/issues`   |
-| Bitbucket | `https://bitbucket.org` | `commits`     | `src`       | `lines-%l:%l` | `pull-requests`     | `issues`     |
-| Codeberg  | `https://codeberg.org`  | `commit`      | `tree`      | `L%l-L%l`     | `pulls`             | `issues`     |
+```sh
+git open --no-browser --path main.go
+```
 
-#### Custom providers
+### Use a custom provider
+
+GitHub, GitLab, Bitbucket, and Codeberg work without extra configuration.
 
 To use another host, add an `open` section to your Git configuration.
 Use an HTTP or HTTPS base URL with a host. Set both `commitprefix` and `pathprefix`.
@@ -76,40 +72,18 @@ Use an HTTP or HTTPS base URL with a host. Set both `commitprefix` and `pathpref
     lineformat = L%l-L%l
 ```
 
-| Setting        | Value in this example | Resulting URL                                       |
-| -------------- | --------------------- | --------------------------------------------------- |
-| `commitprefix` | `commit`              | `https://git.mydomain.dev/<repo>/commit/<sha>`      |
-| `pathprefix`   | `tree`                | `https://git.mydomain.dev/<repo>/tree/<ref>/<path>` |
-| `prprefix`     | `pulls`               | `https://git.mydomain.dev/<repo>/pulls/<number>`    |
-| `issueprefix`  | `issues`              | `https://git.mydomain.dev/<repo>/issues/<number>`   |
+The optional `prprefix` and `issueprefix` keys enable pull request and issue links.
+Set `lineformat` for links to file lines. In this example, `main.go:42-50` adds `#L42-L50` to the URL.
 
-Set `prprefix` or `issueprefix` to enable the corresponding target. If its prefix is missing, that target returns an error. The provider still supports paths and commits, and the missing prefix produces no warning when the provider loads.
+## Documentation
 
-Set `lineformat` if your provider can link to lines in a file. With `L%l-L%l`,
-git-open adds these suffixes to the file URL.
-
-```text
-main.go:42     → #L42
-main.go:42-50  → #L42-L50
-```
-
-Each `%l` stands for a line number. Use one `%l` for single lines or two for
-the start and end of a range.
-
-If you leave out `lineformat` or supply an invalid format, git-open warns and
-still builds the file URL without a line link. More than two `%l` placeholders
-or a placeholder such as `%v` makes the format invalid.
-
-You can also add the same example to your global Git configuration with these commands.
-
-```console
-$ git config --global open.https://git.mydomain.dev.commitprefix commit
-$ git config --global open.https://git.mydomain.dev.pathprefix tree
-$ git config --global open.https://git.mydomain.dev.prprefix pulls
-$ git config --global open.https://git.mydomain.dev.issueprefix issues
-$ git config --global open.https://git.mydomain.dev.lineformat "L%l-L%l"
-```
+Run `git open -h` for usage. If you installed the man page, run `git open --help` to read it.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for an overview of the code.
 
 ## Agent skill
 
-An [agent skill](skills/git-open/SKILL.md) is available for AI coding agents.
+See the [`git-open` agent skill](skills/git-open/SKILL.md).
+
+## License
+
+[MIT License](LICENSE)
