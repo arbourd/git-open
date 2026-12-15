@@ -34,6 +34,42 @@ func TestProcessArgs(t *testing.T) {
 			args: []string{"--commit=abc1234"},
 			want: options{arg: "abc1234", target: open.Commit},
 		},
+		"pull request": {
+			args: []string{"--pr", "212"},
+			want: options{arg: "212", target: open.PullRequest},
+		},
+		"pull request with equals": {
+			args: []string{"--pr=212"},
+			want: options{arg: "212", target: open.PullRequest},
+		},
+		"merge request": {
+			args: []string{"--mr", "212"},
+			want: options{arg: "212", target: open.PullRequest},
+		},
+		"merge request with equals": {
+			args: []string{"--mr=212"},
+			want: options{arg: "212", target: open.PullRequest},
+		},
+		"issue": {
+			args: []string{"--issue", "212"},
+			want: options{arg: "212", target: open.Issue},
+		},
+		"issue with equals": {
+			args: []string{"--issue=212"},
+			want: options{arg: "212", target: open.Issue},
+		},
+		"issue without a value after a target": {
+			args:    []string{"--path", "a", "--issue"},
+			wantErr: `option "--issue" requires a value`,
+		},
+		"issue after a merge request": {
+			args:    []string{"--mr=212", "--issue=212"},
+			wantErr: `too many targets: "--issue=212"`,
+		},
+		"pull request value is not version": {
+			args:    []string{"--pr", "-v"},
+			wantErr: `option "--pr" requires a value`,
+		},
 		"path then commit": {
 			args:    []string{"--path", "a", "--commit", "abc1234"},
 			wantErr: `too many targets: "--commit"`,
