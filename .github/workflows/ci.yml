@@ -29,6 +29,21 @@ jobs:
           go-version-file: go.mod
       - run: go mod download
 
+      - name: Install Bash
+        if: runner.os == 'macOS'
+        run: |
+          brew install bash
+          echo "$(brew --prefix bash)/bin" >> "$GITHUB_PATH"
+
+      - name: Install Zsh
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh
+
+      - if: runner.os != 'Windows'
+        uses: fish-actions/install-fish@4bb37a71daebb76c6fb7d83771cff31b8a78c28e # v1.2.0
+
       - run: go vet ./...
       - run: go test -v -race ./...
       - run: go build .
