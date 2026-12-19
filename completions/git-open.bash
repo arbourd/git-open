@@ -137,27 +137,27 @@ _git_open() {
         ""|--path) ;;
         *) return ;;
     esac
-    if [[ -z $previous ]] && (( !positional )); then
-        case "$prefix" in
-            --ref=*) value_kind=ref; option_prefix=--ref=; file_prefix=${prefix#--ref=} ;;
-            --remote=*) value_kind=remote; option_prefix=--remote=; file_prefix=${prefix#--remote=} ;;
-        esac
-    fi
-    if [[ -z $value_kind ]]; then
-        if [[ -z $previous ]] && (( !positional )) && [[ $prefix == --path=* ]]; then
-            (( target )) && return
-            file_prefix=${prefix#--path=}
-            option_prefix=--path=
-        elif [[ -z $previous && $prefix == -* ]] && (( !positional )); then
-            options='-h --help -v --version -n --no-browser -r --ref -R --remote'
-            (( target )) || options="$options --path --commit --pr --mr --issue"
-            while IFS= read -r candidate; do
-                COMPREPLY+=("$candidate")
-            done < <(compgen -W "$options" -- "$prefix")
-            return
-        elif [[ -z $previous ]] && (( target )); then
-            return
+    if [[ -z $previous ]]; then
+        if (( !positional )); then
+            case "$prefix" in
+                --ref=*) value_kind=ref; option_prefix=--ref= ;;
+                --remote=*) value_kind=remote; option_prefix=--remote= ;;
+                --path=*)
+                    (( target )) && return
+                    option_prefix=--path=
+                    ;;
+                -*)
+                    options='-h --help -v --version -n --no-browser -r --ref -R --remote'
+                    (( target )) || options="$options --path --commit --pr --mr --issue"
+                    while IFS= read -r candidate; do
+                        COMPREPLY+=("$candidate")
+                    done < <(compgen -W "$options" -- "$prefix")
+                    return
+                    ;;
+            esac
         fi
+        [[ -z $option_prefix ]] && (( target )) && return
+        file_prefix=${prefix#"$option_prefix"}
     fi
 
     # Readline replaces only the portion of the word after the last word break.
