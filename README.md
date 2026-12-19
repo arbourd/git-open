@@ -18,6 +18,18 @@ Or install with Go.
 go install github.com/arbourd/git-open@latest
 ```
 
+### Shell completions
+
+The [release archives](https://github.com/arbourd/git-open/releases) include completion scripts in `completions/`. Keep the scripts in a permanent directory and use absolute paths in shell startup files.
+
+- Bash (4+): Source `completions/git-open.bash` from `~/.bashrc`. Load Git's Bash completion first if you use `git open`.
+- Zsh: Source `completions/git-open.zsh` from `~/.zshrc` after `compinit`.
+- Fish: Copy `completions/git-open.fish` to `$XDG_CONFIG_HOME/fish/completions/` (default: `~/.config/fish/completions/`).
+
+Completion includes files, branches, tags, and remote names.
+
+Fish’s Git completer drops `-C <dir>` before it calls the `git-open` completer. For Fish file, ref, and remote completion, change to that directory and use `git open`. See [Fish issue #13159](https://github.com/fish-shell/fish-shell/issues/13159).
+
 ## Usage
 
 Run these commands from a Git repository.
