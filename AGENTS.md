@@ -37,3 +37,9 @@ Report failures or skipped checks.
 
 - For workflow changes, run `actionlint`.
 - For changes to `.github/renovate.json`, run `bunx --package renovate renovate-config-validator --strict`.
+
+## GitHub Release
+
+Use the installed `github-release` skill. Agents must never push tags or publish releases.
+
+Include commits that change the `git-open` command, flags, behavior, or output, or the installed files under `completions/`, `man/`, and `skills/`. Skip commits that change only tests, `README.md`, `AGENTS.md`, `ARCHITECTURE.md`, `.agents/`, `.github/`, or Go module and Renovate updates that do not change behavior.
